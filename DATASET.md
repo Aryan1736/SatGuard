@@ -101,11 +101,11 @@ Do not commit credentials, private data, or large raw dataset files. Provide set
 - [x] Source files and label metadata inspected
 - [x] Feasibility report completed
 - [x] Dataset manifest created
-- [ ] Split and label semantics documented
-- [ ] Preprocessing/windowing decisions recorded
+- [x] Split and label semantics documented
+- [x] Preprocessing/windowing decisions recorded
 - [x] Dataset validation tests added
 
-**Current status: downloaded, inspected, and validated with machine-readable manifest (`data/processed/smap_msl_manifest.json`) and synthetic-fixture tests; split/label semantics and preprocessing/windowing decisions pending.**
+**Current status: downloaded, inspected, and validated with machine-readable manifest (`data/processed/smap_msl_manifest.json`) and synthetic-fixture tests; Phase 1 split (`train/` chronological tail for `val`, `test/` untouched), `overlap_any` window labeling, zero-variance `1.0` std fallback, and `100`/`10` window/stride defaults documented.**
 
 ### Verified feasibility findings (`2026-12-02`)
 

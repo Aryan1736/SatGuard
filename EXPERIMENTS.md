@@ -10,11 +10,11 @@ Can compact self-supervised time-series models detect unusual spacecraft telemet
 
 ## Current status
 
-- [ ] Dataset feasibility inspection completed
-- [ ] Evaluation split and label interpretation verified
-- [ ] Baseline experiments completed
+- [x] Dataset feasibility inspection completed
+- [x] Evaluation split and label interpretation verified
+- [x] Baseline experiments completed
 - [ ] Learned-model experiments completed
-- [ ] Results reviewed and documented
+- [x] Results reviewed and documented
 
 Do not mark an experiment complete until its configuration, outputs, and evaluation procedure are recorded.
 
@@ -108,10 +108,57 @@ Populate this table only after runs have been completed under the documented pro
 
 | Experiment | Precision | Recall | F1 | False alarms | Detection delay | Event-level result | Notes |
 |---|---:|---:|---:|---:|---:|---|---|
-| Statistical baseline | — | — | — | — | — | — | Not run |
-| Isolation Forest | — | — | — | — | — | — | Not run |
+| Statistical baseline (`E1`) | 0.194 | 0.436 | 0.269 | 0.801 FA events / 1k steps (223.980 FP steps / 1k) | 69.846 steps (mean) | 39 / 66 events (0.591 event recall; 0.172 event precision) | `robust_zscore` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
+| Isolation Forest (`E2`) | 0.180 | 0.403 | 0.249 | 0.655 FA events / 1k steps (226.858 FP steps / 1k) | 72.974 steps (mean) | 39 / 66 events (0.591 event recall; 0.159 event precision) | `isolation_forest` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Reconstruction autoencoder | — | — | — | — | — | — | Not run |
 | Optional 1D CNN forecaster | — | — | — | — | — | — | Not run |
+
+## Recorded Experiment Runs (Phase 1)
+
+### E1 — Statistical Baseline (`robust_zscore`, `2026-12-02`)
+
+| Field | Value |
+|---|---|
+| Experiment/run ID | `e1_robust_zscore_smap52` |
+| Date | `2026-12-02` |
+| Dataset source/version | NASA SMAP/MSL (`patrickfleith/nasa-anomaly-detection-dataset-smap-msl` v1), manifest `data/processed/smap_msl_manifest.json` |
+| Channels and time range | `52` of `53` included `SMAP` channels (`419,699` total test timesteps; `66` ground-truth anomaly events). `D-12` excluded (`train_len=312` yields `val_len=63 < window_length=100`). |
+| Train/validation/test boundaries | Per-channel chronological split: first `80%` of `train/` for `train_fit`, final `20%` tail of `train/` for `val`; `test/` kept untouched. |
+| Preprocessing and scaler fit period | `TelemetryScaler` fitted on `train_fit` only; zero-variance features use effective std `1.0`. |
+| Window length / stride | `100` / `10` (`overlap_any` label rule; source indices preserved). |
+| Model and configuration | `configs/phase1_baseline.yaml` (`RobustZScoreBaseline`, `rolling_window=20`, `time_agg=max`, `channel_agg=mean`). |
+| Random seed | `42` |
+| Threshold-selection method | Unsupervised validation-only (`val_scores` `0.99` quantile; no test scores or labels used). |
+| Software/dependency versions | Python `3.13.5`, NumPy `2.5.5`, scikit-learn `1.9.1` |
+| Metrics and aggregation | Micro: `P=0.194`, `R=0.436`, `F1=0.269`, `FAR=0.256`, `event_recall=0.591` (`39/66`), `event_precision=0.172`, `fa_events_per_1k=0.801`, `mean_delay=69.846`. Macro: `P=0.132`, `R=0.455`, `F1=0.154`, `FAR=0.275`, `event_recall=0.670`. |
+| Artifact/checkpoint location | `artifacts/runs/e1_robust_zscore_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
+| Notes, limitations, deviations | `16/52` channels had `0` detected events; `D-12` excluded due to short `train/` sequence under `val_fraction=0.2, window_length=100`. |
+
+### E2 — Classical Baseline (`isolation_forest`, `2026-12-02`)
+
+| Field | Value |
+|---|---|
+| Experiment/run ID | `e2_isolation_forest_smap52` |
+| Date | `2026-12-02` |
+| Dataset source/version | NASA SMAP/MSL (`patrickfleith/nasa-anomaly-detection-dataset-smap-msl` v1), manifest `data/processed/smap_msl_manifest.json` |
+| Channels and time range | Same `52` eligible `SMAP` channels (`419,699` total test timesteps; `66` ground-truth anomaly events; `D-12` excluded). |
+| Train/validation/test boundaries | Per-channel chronological split: first `80%` of `train/` for `train_fit`, final `20%` tail of `train/` for `val`; `test/` kept untouched. |
+| Preprocessing and scaler fit period | `TelemetryScaler` fitted on `train_fit` only; zero-variance features use effective std `1.0`. |
+| Window length / stride | `100` / `10` (`overlap_any` label rule; source indices preserved). |
+| Model and configuration | `configs/phase1_isolation_forest.yaml` (`IsolationForestBaseline`, `n_estimators=100`, `max_samples=auto`, `contamination=auto`, `random_state=42` on `mean`/`std`/`min`/`max`/`delta` window features). |
+| Random seed | `42` |
+| Threshold-selection method | Unsupervised validation-only (`val_scores` `0.99` quantile; no test scores or labels used). |
+| Software/dependency versions | Python `3.13.5`, NumPy `2.5.5`, scikit-learn `1.9.1` |
+| Metrics and aggregation | Micro: `P=0.180`, `R=0.403`, `F1=0.249`, `FAR=0.259`, `event_recall=0.591` (`39/66`), `event_precision=0.159`, `fa_events_per_1k=0.655`, `mean_delay=72.974`. Macro: `P=0.153`, `R=0.439`, `F1=0.175`, `FAR=0.267`, `event_recall=0.593`. |
+| Artifact/checkpoint location | `artifacts/runs/e2_isolation_forest_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
+| Notes, limitations, deviations | `19/52` channels had `0` detected events; `D-12` excluded due to short `train/` sequence under `val_fraction=0.2, window_length=100`. |
+
+### Observed Limitations and Interpretation
+
+- **Measured comparison:** Both baselines achieved identical micro event recall (`39/66 = 0.591`) on the `52` eligible SMAP channels. `RobustZScoreBaseline` achieved slightly higher micro F1 (`0.269` vs `0.249`) and slightly lower mean detection delay (`69.8` vs `73.0` steps), while `IsolationForestBaseline` produced fewer false-alarm events per 1k steps (`0.655` vs `0.801`).
+- **Short-channel limitation (`D-12`):** Running the full `smap_53` subset with `val_fraction=0.2` and `window_length=100` failed on `D-12` (`train_len=312` yields `val_len=63 < 100`). Rather than silently dropping `D-12` or tuning window length on test results, `D-12` is explicitly recorded as excluded for `E1`–`E2`.
+- **False-alarm burden:** Under the `0.99` validation-quantile rule, both baselines produce high timestep false-alarm rates (`~0.256`–`0.259`), partly because flagging any `100`-step window marks all `100` overlapping timesteps anomalous and partly because non-stationary normal shifts in `test/` exceed the `train/` tail quantile.
+- **Per-channel gaps:** `16/52` channels (`E1`) and `19/52` channels (`E2`) had zero detected events, confirming that aggregate metrics alone mask weak channels.
 
 ## Interpretation and reporting
 
@@ -123,10 +170,10 @@ Populate this table only after runs have been completed under the documented pro
 
 ## Completion checklist
 
-- [ ] Dataset and label assumptions verified and documented
-- [ ] Time-based split fixed before final evaluation
-- [ ] Baselines implemented and evaluated
+- [x] Dataset and label assumptions verified and documented
+- [x] Time-based split fixed before final evaluation
+- [x] Baselines implemented and evaluated
 - [ ] Learned model evaluated with the same protocol
-- [ ] Metrics and aggregation definitions documented
-- [ ] Run configurations and artifacts reproducible
-- [ ] Results, limitations, and deviations written up
+- [x] Metrics and aggregation definitions documented
+- [x] Run configurations and artifacts reproducible
+- [x] Results, limitations, and deviations written up

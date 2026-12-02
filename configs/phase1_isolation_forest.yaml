@@ -1,0 +1,29 @@
+# SatGuard Phase 1 — E2 Classical Baseline (Isolation Forest) Configuration
+dataset_name: smap_msl
+subset: SMAP
+
+# Chronological validation tail carved from train/ (test/ stays untouched)
+val_fraction: 0.2
+
+# Experiment-level sliding window settings (not dataset-derived cadence)
+window_length: 100
+stride: 10
+label_rule: overlap_any
+
+# Unsupervised validation-only threshold selection
+threshold:
+  method: quantile
+  quantile: 0.99
+  target_far: 0.01
+  std_multiplier: 3.0
+
+# Reproducibility
+seed: 42
+
+# Detector: Isolation Forest on window summary features
+model_type: isolation_forest
+model_params:
+  n_estimators: 100
+  max_samples: auto
+  contamination: auto
+  random_state: 42
