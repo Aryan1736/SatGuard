@@ -90,7 +90,8 @@
 
 ## Optional enhancements — only after the core pipeline is reliable
 
-- [ ] Compare additional robust/statistical baselines.
+- [x] **Compare additional robust/statistical baselines.**
+  - Status note (`2026-12-03`): Implemented `EWMABaseline` (`feat/ewma-baseline`) and evaluated it on `52` SMAP channels (`configs/phase1_ewma.yaml`, `D-12` excluded) and `26` MSL channels (`configs/msl_ewma.yaml`, `T-9` excluded) on `feat/ewma-evaluation-comparison`. Registered `E1-EWMA` and `E1-EWMA-MSL` in `configs/leaderboard.yaml` and documented measured results in `EXPERIMENTS.md`, `reports/model_comparison.md`, and `reports/msl_comparison.md`.
 - [x] **Add configuration-driven experiments and a compact results leaderboard.**
   - Status note (`2026-12-03`): Implemented on `feat/experiment-leaderboard` in `src/satguard/training/leaderboard.py` and `configs/leaderboard.yaml` with tests in `tests/test_leaderboard.py`. Aggregates saved `run_summary.json` runs into deterministic `leaderboard.md`, `leaderboard.csv`, and `leaderboard.json` outputs under `artifacts/runs/leaderboard/`, ranks runs per benchmark, and validates protocol compatibility (dataset/subset, channel/exclusion lists, split/windowing, threshold rule, aggregation settings, and seed).
 - [x] **Add model/threshold sensitivity analysis and ablation studies.**

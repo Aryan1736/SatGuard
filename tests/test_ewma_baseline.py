@@ -170,3 +170,23 @@ def test_ewma_config_and_end_to_end_inference_roundtrip(tmp_path: Path) -> None:
     assert result.window_channel_scores is not None
     assert result.window_channel_scores.shape == (result.n_windows, channels[0].test.shape[1])
     assert np.all(np.isfinite(result.timestep_scores))
+
+
+def test_ewma_smap_msl_configs_and_leaderboard_entries() -> None:
+    from satguard.training.leaderboard import load_leaderboard_config
+
+    smap_cfg = load_experiment_config(REPO_ROOT / "configs" / "phase1_ewma.yaml")
+    assert smap_cfg.subset == "SMAP"
+    assert smap_cfg.exclude_channels == ("D-12",)
+    assert smap_cfg.model_type == "ewma"
+
+    msl_cfg = load_experiment_config(REPO_ROOT / "configs" / "msl_ewma.yaml")
+    assert msl_cfg.subset == "MSL"
+    assert msl_cfg.exclude_channels == ("T-9",)
+    assert msl_cfg.model_type == "ewma"
+    assert msl_cfg.model_params == {"alpha": 0.2, "time_agg": "max", "channel_agg": "mean"}
+
+    lb_cfg = load_leaderboard_config(REPO_ROOT / "configs" / "leaderboard.yaml")
+    names = {entry.name: entry.benchmark for entry in lb_cfg.entries}
+    assert names.get("E1-EWMA") == "SMAP"
+    assert names.get("E1-EWMA-MSL") == "MSL"
