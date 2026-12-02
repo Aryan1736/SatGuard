@@ -1,0 +1,47 @@
+# SatGuard — Configuration-Driven Results Leaderboard
+output_dir: artifacts/runs/leaderboard
+sort_by: micro_f1
+strict_protocol: false
+
+# Note: The first entry for each benchmark is used as its protocol reference,
+# so reordering entries changes which run serves as the reference.
+entries:
+  # SMAP (52 eligible channels; D-12 excluded)
+  - name: E1
+    benchmark: SMAP
+    run_dir: artifacts/runs/e1_robust_zscore_smap52
+    notes: Statistical baseline (RobustZScoreBaseline, time_agg=max)
+  - name: E2
+    benchmark: SMAP
+    run_dir: artifacts/runs/e2_isolation_forest_smap52
+    notes: Classical ML baseline (IsolationForestBaseline)
+  - name: E3
+    benchmark: SMAP
+    run_dir: artifacts/runs/e3_reconstruction_autoencoder_smap52
+    notes: Compact reconstruction autoencoder (time_agg=mean)
+  - name: E3-max
+    benchmark: SMAP
+    run_dir: artifacts/runs/e3_reconstruction_autoencoder_max_smap52
+    notes: Controlled aggregation-matched autoencoder ablation (time_agg=max)
+  - name: E4
+    benchmark: SMAP
+    run_dir: artifacts/runs/e4_forecasting_cnn_smap52
+    notes: Compact causal 1D CNN forecaster (horizon=1, time_agg=mean)
+
+  # MSL (26 eligible channels; T-9 excluded)
+  - name: E1-MSL
+    benchmark: MSL
+    run_dir: artifacts/runs/e1_robust_zscore_msl26
+    notes: Statistical baseline on MSL
+  - name: E2-MSL
+    benchmark: MSL
+    run_dir: artifacts/runs/e2_isolation_forest_msl26
+    notes: Classical ML baseline on MSL
+  - name: E3-MSL
+    benchmark: MSL
+    run_dir: artifacts/runs/e3_reconstruction_autoencoder_msl26
+    notes: Compact reconstruction autoencoder on MSL
+  - name: E4-MSL
+    benchmark: MSL
+    run_dir: artifacts/runs/e4_forecasting_cnn_msl26
+    notes: Compact causal 1D CNN forecaster on MSL
