@@ -1,0 +1,396 @@
+"""Tests for the Phase 3 FastAPI inference service."""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import numpy as np
+import pytest
+
+from satguard import __version__
+from satguard.api import SATGUARD_RUNS_ROOT_ENV, create_app
+from satguard.evaluation.threshold import ThresholdConfig
+from satguard.inference import score_channel_from_run
+from satguard.training.experiment import (
+    ExperimentConfig,
+    generate_synthetic_channels,
+    run_experiment,
+)
+
+
+def _create_synthetic_run(
+    runs_root: Path,
+    run_id: str = "synth_run",
+    model_type: str = "robust_zscore",
+    window_length: int = 40,
+    stride: int = 10,
+) -> tuple[Path, list]:
+    """Create a deterministic synthetic run under ``runs_root / run_id``."""
+    channels = generate_synthetic_channels(
+        seed=42,
+        n_channels=1,
+        train_length=240,
+        test_length=240,
+        n_features=5,
+    )
+    if model_type == "robust_zscore":
+        model_params: dict[str, object] = {
+            "rolling_window": 10,
+            "time_agg": "max",
+            "channel_agg": "mean",
+        }
+    elif model_type == "isolation_forest":
+        model_params = {"n_estimators": 25, "random_state": 42}
+    else:
+        raise ValueError(f"Unsupported test model_type: {model_type}")
+
+    cfg = ExperimentConfig(
+        model_type=model_type,
+        val_fraction=0.2,
+        window_length=window_length,
+        stride=stride,
+        threshold=ThresholdConfig(method="quantile", quantile=0.95),
+        seed=42,
+        model_params=model_params,
+    )
+    run_dir = runs_root / run_id
+    run_experiment(
+        channels=channels,
+        config=cfg,
+        output_dir=run_dir,
+    )
+    return run_dir, channels
+
+
+def test_health_endpoint_lists_available_runs_and_handles_missing_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs_root = tmp_path / "runs"
+    _create_synthetic_run(runs_root, run_id="run_b")
+    _create_synthetic_run(runs_root, run_id="run_a")
+    (runs_root / "not_a_run").mkdir(parents=True, exist_ok=True)
+
+    client = TestClient(create_app(runs_root=runs_root))
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "satguard-inference-api"
+    assert body["version"] == __version__
+    assert body["runs_root_exists"] is True
+    assert body["available_runs"] == ["run_a", "run_b"]
+
+    missing_root = tmp_path / "does_not_exist"
+    monkeypatch.setenv(SATGUARD_RUNS_ROOT_ENV, str(missing_root))
+    env_client = TestClient(create_app())
+    env_resp = env_client.get("/health")
+    assert env_resp.status_code == 200
+    env_body = env_resp.json()
+    assert env_body["runs_root"] == str(missing_root)
+    assert env_body["runs_root_exists"] is False
+    assert env_body["available_runs"] == []
+
+
+@pytest.mark.parametrize("model_type", ["robust_zscore", "isolation_forest"])
+def test_score_endpoint_delegates_to_inference_and_matches_batch_output(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    model_type: str,
+) -> None:
+    runs_root = tmp_path / "runs"
+    run_dir, channels = _create_synthetic_run(
+        runs_root,
+        run_id=f"run_{model_type}",
+        model_type=model_type,
+    )
+    channel = channels[0]
+    telemetry = channel.test.copy()
+    timestamps = [f"2026-12-02T00:{i // 60:02d}:{i % 60:02d}Z" for i in range(telemetry.shape[0])]
+
+    model_path = run_dir / "artifacts" / channel.channel_id / "model.pkl"
+    model_mtime_before = model_path.stat().st_mtime_ns
+
+    expected = score_channel_from_run(
+        run_dir=run_dir,
+        channel_id=channel.channel_id,
+        telemetry=telemetry,
+        timestamps=timestamps,
+        merge_gap_steps=2,
+        min_interval_steps=1,
+    ).to_dict()
+
+    client = TestClient(create_app(runs_root=runs_root))
+    with caplog.at_level(logging.INFO, logger="satguard.api"):
+        resp = client.post(
+            "/score",
+            json={
+                "run_id": f"run_{model_type}",
+                "channel_id": channel.channel_id,
+                "telemetry": telemetry.tolist(),
+                "timestamps": timestamps,
+                "merge_gap_steps": 2,
+                "min_interval_steps": 1,
+            },
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["run_id"] == f"run_{model_type}"
+    assert body["channel_id"] == expected["channel_id"]
+    assert body["model_type"] == expected["model_type"]
+    assert body["n_timesteps"] == expected["n_timesteps"]
+    assert body["n_features"] == expected["n_features"]
+    assert body["n_windows"] == expected["n_windows"]
+    assert body["threshold"] == pytest.approx(expected["threshold"])
+    assert body["threshold_method"] == expected["threshold_method"]
+    assert body["window_config"] == expected["window_config"]
+    assert body["interval_config"] == expected["interval_config"]
+    assert body["window_start_indices"] == expected["window_start_indices"]
+    assert body["window_end_indices"] == expected["window_end_indices"]
+    assert np.allclose(body["window_scores"], expected["window_scores"])
+    assert body["window_predictions"] == expected["window_predictions"]
+    assert np.allclose(body["timestep_scores"], expected["timestep_scores"])
+    assert body["timestep_predictions"] == expected["timestep_predictions"]
+    assert body["intervals"] == expected["intervals"]
+    assert body["timestamps"] == expected["timestamps"]
+
+    if model_type == "robust_zscore":
+        assert body["window_channel_scores"] is not None
+        assert np.allclose(body["window_channel_scores"], expected["window_channel_scores"])
+    else:
+        assert body["window_channel_scores"] is None
+
+    assert model_path.stat().st_mtime_ns == model_mtime_before
+    assert any("Scored telemetry" in rec.message for rec in caplog.records)
+
+
+@pytest.mark.parametrize(
+    ("bad_run_id", "bad_channel_id"),
+    [
+        ("../outside", "SYN-1"),
+        ("..\\outside", "SYN-1"),
+        ("a/b", "SYN-1"),
+        ("..", "SYN-1"),
+        ("synth_run", "../SYN-1"),
+        ("synth_run", "SYN-1/sub"),
+        ("C:\\temp", "SYN-1"),
+    ],
+)
+def test_score_rejects_path_traversal_and_unsafe_identifiers(
+    tmp_path: Path,
+    bad_run_id: str,
+    bad_channel_id: str,
+) -> None:
+    runs_root = tmp_path / "runs"
+    _create_synthetic_run(runs_root, run_id="synth_run")
+    client = TestClient(create_app(runs_root=runs_root))
+
+    resp = client.post(
+        "/score",
+        json={
+            "run_id": bad_run_id,
+            "channel_id": bad_channel_id,
+            "telemetry": [[0.1] * 5 for _ in range(40)],
+        },
+    )
+    assert resp.status_code == 400
+    assert "Invalid" in resp.json()["detail"]
+
+
+def test_score_validates_request_fields_timestamps_and_payloads(tmp_path: Path) -> None:
+    runs_root = tmp_path / "runs"
+    _, channels = _create_synthetic_run(runs_root, run_id="synth_run")
+    channel_id = channels[0].channel_id
+    client = TestClient(create_app(runs_root=runs_root))
+
+    valid_telemetry = [[0.0] * 5 for _ in range(40)]
+
+    # Extra unknown field (e.g., disallowed threshold override)
+    resp_extra = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": valid_telemetry,
+            "threshold": 0.5,
+        },
+    )
+    assert resp_extra.status_code == 422
+
+    # Non-rectangular telemetry
+    resp_ragged = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": [[0.0] * 5, [0.0] * 4],
+        },
+    )
+    assert resp_ragged.status_code == 422
+
+    # Boolean telemetry rejected
+    resp_bool_telemetry = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": [[True] * 5 for _ in range(40)],
+        },
+    )
+    assert resp_bool_telemetry.status_code == 422
+
+    # Mismatched timestamps length
+    resp_ts_len = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": valid_telemetry,
+            "timestamps": [0, 1, 2],
+        },
+    )
+    assert resp_ts_len.status_code == 422
+
+    # Boolean timestamp rejected
+    resp_ts_bool = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": valid_telemetry,
+            "timestamps": [True] * 40,
+        },
+    )
+    assert resp_ts_bool.status_code == 422
+
+    # Shorter than window_length
+    resp_short = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": [[0.0] * 5 for _ in range(10)],
+        },
+    )
+    assert resp_short.status_code == 422
+
+    # Wrong feature count
+    resp_features = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": [[0.0] * 3 for _ in range(40)],
+        },
+    )
+    assert resp_features.status_code == 422
+
+    # Invalid interval parameters
+    resp_gap = client.post(
+        "/score",
+        json={
+            "run_id": "synth_run",
+            "channel_id": channel_id,
+            "telemetry": valid_telemetry,
+            "merge_gap_steps": -1,
+        },
+    )
+    assert resp_gap.status_code == 422
+
+
+def test_score_handles_missing_and_corrupt_artifacts(tmp_path: Path) -> None:
+    runs_root = tmp_path / "runs"
+    run_dir, channels = _create_synthetic_run(runs_root, run_id="synth_run")
+    channel_id = channels[0].channel_id
+    client = TestClient(create_app(runs_root=runs_root))
+
+    valid_payload = {
+        "run_id": "synth_run",
+        "channel_id": channel_id,
+        "telemetry": [[0.0] * 5 for _ in range(40)],
+    }
+
+    # Missing run
+    missing_run_resp = client.post(
+        "/score",
+        json={**valid_payload, "run_id": "missing_run"},
+    )
+    assert missing_run_resp.status_code == 404
+    assert str(tmp_path) not in missing_run_resp.json()["detail"]
+
+    # Missing model.pkl
+    model_path = run_dir / "artifacts" / channel_id / "model.pkl"
+    model_bytes = model_path.read_bytes()
+    model_path.unlink()
+    missing_model_resp = client.post("/score", json=valid_payload)
+    assert missing_model_resp.status_code == 404
+
+    # Corrupt model.pkl
+    model_path.write_bytes(b"not-a-valid-pickle")
+    corrupt_model_resp = client.post("/score", json=valid_payload)
+    assert corrupt_model_resp.status_code == 500
+    assert "Corrupt or inconsistent artifact" in corrupt_model_resp.json()["detail"]
+
+    # Restore model.pkl, corrupt scaler.json
+    model_path.write_bytes(model_bytes)
+    scaler_path = run_dir / "artifacts" / channel_id / "scaler.json"
+    scaler_payload = json.loads(scaler_path.read_text(encoding="utf-8"))
+    scaler_payload["n_features"] = 99
+    scaler_path.write_text(json.dumps(scaler_payload), encoding="utf-8")
+
+    corrupt_scaler_resp = client.post("/score", json=valid_payload)
+    assert corrupt_scaler_resp.status_code == 500
+    assert "Corrupt or inconsistent artifact" in corrupt_scaler_resp.json()["detail"]
+
+
+def test_score_and_health_reject_symlink_escapes(tmp_path: Path) -> None:
+    runs_root = tmp_path / "runs"
+    outside_dir = tmp_path / "outside"
+    outside_run, channels = _create_synthetic_run(outside_dir, run_id="escaped_run")
+    channel_id = channels[0].channel_id
+
+    runs_root.mkdir(parents=True, exist_ok=True)
+    symlink_run = runs_root / "symlink_run"
+    try:
+        symlink_run.symlink_to(outside_run, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Symlink creation not supported in this environment: {exc}")
+
+    # Run with symlinked artifacts directory pointing outside run_dir
+    local_run, _ = _create_synthetic_run(runs_root, run_id="local_run")
+    local_artifacts = local_run / "artifacts"
+    escaped_artifacts = outside_dir / "escaped_artifacts"
+    local_artifacts.rename(escaped_artifacts)
+    local_artifacts.symlink_to(escaped_artifacts, target_is_directory=True)
+
+    client = TestClient(create_app(runs_root=runs_root))
+
+    health_resp = client.get("/health")
+    assert health_resp.status_code == 200
+    assert "symlink_run" not in health_resp.json()["available_runs"]
+
+    valid_telemetry = [[0.0] * 5 for _ in range(40)]
+
+    run_escape_resp = client.post(
+        "/score",
+        json={
+            "run_id": "symlink_run",
+            "channel_id": channel_id,
+            "telemetry": valid_telemetry,
+        },
+    )
+    assert run_escape_resp.status_code == 400
+
+    artifacts_escape_resp = client.post(
+        "/score",
+        json={
+            "run_id": "local_run",
+            "channel_id": channel_id,
+            "telemetry": valid_telemetry,
+        },
+    )
+    assert artifacts_escape_resp.status_code == 400
