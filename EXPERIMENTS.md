@@ -109,6 +109,7 @@ Populate this table only after runs have been completed under the documented pro
 | Experiment | Precision | Recall | F1 | False alarms | Detection delay | Event-level result | Notes |
 |---|---:|---:|---:|---:|---:|---|---|
 | Statistical baseline (`E1`) | 0.194 | 0.436 | 0.269 | 0.801 FA events / 1k steps (223.980 FP steps / 1k) | 69.846 steps (mean) | 39 / 66 events (0.591 event recall; 0.172 event precision) | `robust_zscore` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
+| Causal EWMA baseline (`E1-EWMA`) | 0.209 | 0.349 | 0.261 | 0.272 FA events / 1k steps (163.203 FP steps / 1k) | 77.267 steps (mean) | 30 / 66 events (0.455 event recall; 0.260 event precision) | `ewma` (`alpha=0.2`, `time_agg=max`) on `52/53` eligible SMAP channels (`D-12` excluded); micro-pooled |
 | Isolation Forest (`E2`) | 0.180 | 0.403 | 0.249 | 0.655 FA events / 1k steps (226.858 FP steps / 1k) | 72.974 steps (mean) | 39 / 66 events (0.591 event recall; 0.159 event precision) | `isolation_forest` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Reconstruction autoencoder (`E3`) | 0.170 | 0.326 | 0.223 | 0.338 FA events / 1k steps (197.108 FP steps / 1k) | 153.472 steps (mean) | 36 / 66 events (0.545 event recall; 0.215 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Reconstruction autoencoder ablation (`E3-max`) | 0.155 | 0.270 | 0.197 | 0.310 FA events / 1k steps (182.412 FP steps / 1k) | 164.788 steps (mean) | 33 / 66 events (0.500 event recall; 0.240 event precision) | `reconstruction_autoencoder` (`time_agg=max`, matched to `E1`) on same `52/53` eligible SMAP channels; micro-pooled |
@@ -117,6 +118,7 @@ Populate this table only after runs have been completed under the documented pro
 | MSL Isolation Forest (`E2-MSL`) | 0.125 | 0.417 | 0.192 | 1.060 FA events / 1k steps (308.000 FP steps / 1k) | 87.000 steps (mean) | 20 / 34 events (0.588 event recall; 0.238 event precision) | `isolation_forest` on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 | MSL reconstruction AE (`E3-MSL`) | 0.151 | 0.634 | 0.244 | 0.551 FA events / 1k steps (374.472 FP steps / 1k) | 40.172 steps (mean) | 29 / 34 events (0.853 event recall; 0.412 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 | MSL 1D CNN forecaster (`E4-MSL`) | 0.135 | 0.562 | 0.218 | 1.501 FA events / 1k steps (379.180 FP steps / 1k) | 27.917 steps (mean) | 24 / 34 events (0.706 event recall; 0.238 event precision) | `forecasting_cnn` (`horizon=1`, `hidden_channels=32`, `kernel_size=5`) on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
+| MSL causal EWMA baseline (`E1-EWMA-MSL`) | 0.136 | 0.497 | 0.214 | 0.661 FA events / 1k steps (331.227 FP steps / 1k) | 62.609 steps (mean) | 23 / 34 events (0.676 event recall; 0.342 event precision) | `ewma` (`alpha=0.2`, `time_agg=max`) on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 
 ### Threshold & Scoring Sensitivity Sweep (`2026-12-03`)
 
@@ -168,6 +170,25 @@ A validation-only sensitivity sweep (`configs/threshold_sensitivity.yaml`, `pyth
 - **Short-channel limitation (`D-12`):** Running the full `smap_53` subset with `val_fraction=0.2` and `window_length=100` failed on `D-12` (`train_len=312` yields `val_len=63 < 100`). Rather than silently dropping `D-12` or tuning window length on test results, `D-12` is explicitly recorded as excluded for `E1`–`E2`.
 - **False-alarm burden:** Under the `0.99` validation-quantile rule, both baselines produce high timestep false-alarm rates (`~0.256`–`0.259`), partly because flagging any `100`-step window marks all `100` overlapping timesteps anomalous and partly because non-stationary normal shifts in `test/` exceed the `train/` tail quantile.
 - **Per-channel gaps:** `16/52` channels (`E1`) and `19/52` channels (`E2`) had zero detected events, confirming that aggregate metrics alone mask weak channels.
+
+### E1-EWMA — Causal EWMA Residual Baseline (`ewma`, `2026-12-03`)
+
+| Field | Value |
+|---|---|
+| Experiment/run ID | `e1_ewma_smap52` |
+| Date | `2026-12-03` |
+| Dataset source/version | NASA SMAP/MSL (`patrickfleith/nasa-anomaly-detection-dataset-smap-msl` v1), manifest `data/processed/smap_msl_manifest.json` |
+| Channels and time range | Same `52` eligible `SMAP` channels (`419,699` total test timesteps; `66` ground-truth anomaly events; `D-12` excluded). |
+| Train/validation/test boundaries | Per-channel chronological split: first `80%` of `train/` for `train_fit`, final `20%` tail of `train/` for `val`; `test/` kept untouched. |
+| Preprocessing and scaler fit period | `TelemetryScaler` fitted on `train_fit` only; zero-variance features use effective std `1.0`. |
+| Window length / stride | `100` / `10` (`overlap_any` label rule; source indices preserved). |
+| Model and configuration | `configs/phase1_ewma.yaml` (`EWMABaseline`, `alpha=0.2`, `time_agg=max`, `channel_agg=mean`). |
+| Random seed | `42` |
+| Threshold-selection method | Unsupervised validation-only (`val_scores` `0.99` quantile; no test scores or labels used). |
+| Software/dependency versions | Python `3.13.5`, NumPy `2.5.5`, scikit-learn `1.9.1`, PyTorch `2.15.0+cpu` |
+| Metrics and aggregation | Micro: `P=0.209`, `R=0.349`, `F1=0.261`, `FAR=0.186` (`163.203` FP steps / 1k), `event_recall=0.455` (`30/66`), `event_precision=0.260`, `fa_events_per_1k=0.272`, `mean_delay=77.267`. Macro: `P=0.177`, `R=0.397`, `F1=0.151`, `FAR=0.197`, `event_recall=0.535`. |
+| Artifact/checkpoint location | `artifacts/runs/e1_ewma_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
+| Notes, limitations, deviations | `23/52` channels had `0` detected events and `5/52` channels had `FAR >= 0.90`; `D-12` excluded (`val_len=63 < 100`). Achieved the lowest false-alarm burden of all evaluated SMAP models (`0.272` FA events / 1k steps; `FAR=0.186`) and highest micro/event precision (`0.209` / `0.260`), while trading off event recall (`30/66` vs `39/66` for `E1`/`E2`). |
 
 ## Recorded Experiment Runs (Phase 2)
 
@@ -238,6 +259,7 @@ All `27` labeled MSL channels (`55` features) were accounted for under the share
 - **`e2_isolation_forest_msl26` (`configs/msl_isolation_forest.yaml`):** Micro `P=0.125`, `R=0.417`, `F1=0.192`, `FAR=0.344`, `event_recall=0.588` (`20/34`), `event_precision=0.238`, `fa_events_per_1k=1.060`, `mean_delay=87.000` (`8/26` zero-detection channels).
 - **`e3_reconstruction_autoencoder_msl26` (`configs/msl_autoencoder.yaml`):** Micro `P=0.151`, `R=0.634`, `F1=0.244`, `FAR=0.419`, `event_recall=0.853` (`29/34`), `event_precision=0.412`, `fa_events_per_1k=0.551`, `mean_delay=40.172` (`3/26` zero-detection channels).
 - **`e4_forecasting_cnn_msl26` (`configs/msl_forecasting.yaml`):** Micro `P=0.135`, `R=0.562`, `F1=0.218`, `FAR=0.424`, `event_recall=0.706` (`24/34`), `event_precision=0.238`, `fa_events_per_1k=1.501`, `mean_delay=27.917` (`6/26` zero-detection channels; lowest mean detection delay among MSL models).
+- **`e1_ewma_msl26` (`configs/msl_ewma.yaml`):** Micro `P=0.136`, `R=0.497`, `F1=0.214`, `FAR=0.370` (`331.227` FP steps / 1k), `event_recall=0.676` (`23/34`), `event_precision=0.342`, `fa_events_per_1k=0.661`, `mean_delay=62.609` (`7/26` zero-detection channels; `3/26` channels with `FAR >= 0.90`).
 
 ## Interpretation and reporting
 

@@ -137,3 +137,12 @@ All three runs used the shared SMAP baseline protocol: chronological `80/20` `tr
 
 - **Measured MSL metrics:** Micro `P=0.135`, `R=0.562`, `F1=0.218`, `FAR=0.424` (`379.180` FP steps / 1k), `event_recall=0.706` (`24/34`), `event_precision=0.238`, `fa_events_per_1k=1.501`, `mean_delay=27.917` steps (`6/26` zero-detection channels; `3/26` channels with `FAR >= 0.90`).
 - **Comparison:** On MSL, `E4` outperformed `E1` (`0.206`) and `E2` (`0.192`) on micro F1 (`0.218`) and achieved the **lowest mean detection delay (`27.917` steps)** of all evaluated MSL models, while `E3` remained the strongest overall MSL detector (`F1=0.244`, `event_recall=0.853`, `fa_events_per_1k=0.551`).
+
+---
+
+## 8. `E1-EWMA-MSL` Update — Causal EWMA Residual Baseline (`2026-12-03`)
+
+`E1-EWMA-MSL` (`EWMABaseline`, `configs/msl_ewma.yaml`: `alpha=0.2`, `time_agg=max`, `channel_agg=mean`, `seed=42`) was evaluated on the same `26` eligible MSL channels (`artifacts/runs/e1_ewma_msl26/`, `T-9` excluded):
+
+- **Measured MSL metrics:** Micro `P=0.136`, `R=0.497`, `F1=0.214`, `FAR=0.370` (`331.227` FP steps / 1k), `event_recall=0.676` (`23/34`), `event_precision=0.342`, `fa_events_per_1k=0.661`, `mean_delay=62.609` steps (`7/26` zero-detection channels; `3/26` channels with `FAR >= 0.90`). Macro: `P=0.180`, `R=0.544`, `F1=0.202`, `FAR=0.363`, `event_recall=0.731`.
+- **Comparison:** On MSL, `E1-EWMA-MSL` outperformed both `E1` (`0.206`) and `E2` (`0.192`) on micro F1 (`0.214`) and achieved the second-lowest false-alarm event rate (`0.661` FA events / 1k steps, behind `E3`'s `0.551`), while detecting fewer events than `E1` (`23/34 = 0.676` vs `28/34 = 0.824`) and `E3` (`29/34 = 0.853`). `E3` remains the strongest overall MSL detector across F1, event recall, event precision, and false-alarm event rate. Note that `E3-MSL` and `E4-MSL` use `time_agg=mean`, whereas `E1-MSL` and `E1-EWMA-MSL` use `time_agg=max`; this is flagged as a `protocol=MISMATCH` in the leaderboard and limits direct comparison across aggregation modes.

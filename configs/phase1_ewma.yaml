@@ -1,6 +1,9 @@
 # SatGuard — Causal EWMA Residual Baseline Configuration (SMAP)
 dataset_name: smap_msl
 subset: SMAP
+# D-12 has train_len=312 -> val_len=63 < window_length=100 under val_fraction=0.2
+exclude_channels:
+  - D-12
 
 # Chronological validation tail carved from train/ (test/ stays untouched)
 val_fraction: 0.2

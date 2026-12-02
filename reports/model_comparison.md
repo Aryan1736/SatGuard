@@ -161,3 +161,21 @@ Deferring **`E4`** remains supported by the current evidence:
 | Zero-det / `FAR >= 0.90` ch | `16` / `6` | `19` / `5` | `20` / `6` | **15** / **4** |
 
 **Key takeaway:** On SMAP, `E4` achieved the highest micro and macro event recall (`43/66 = 0.652` and `0.699`), fewest zero-detection channels (`15/52`), fewest `FAR >= 0.90` channels (`4/52`), and outperformed `E3` on micro F1 (`0.234` vs `0.223`), at the cost of higher false-alarm events (`0.898` vs `0.338`) and higher mean detection delay (`185.8` steps). `E1` remains the highest-F1 default, `E3` remains the lowest-false-alarm model, and `E4` provides the highest event-level coverage on SMAP.
+
+---
+
+## 8. `E1-EWMA` Update — Causal EWMA Residual Baseline (`2026-12-03`)
+
+`E1-EWMA` (`EWMABaseline`, `configs/phase1_ewma.yaml`: `alpha=0.2`, `time_agg=max`, `channel_agg=mean`, `seed=42`) was evaluated under the identical `52`-channel SMAP protocol (`artifacts/runs/e1_ewma_smap52/`, `D-12` excluded):
+
+| Metric | `E1` RobustZScore | `E1-EWMA` EWMA | `E2` IsolationForest | `E3` ReconstructionAE | `E4` ForecastingCNN |
+|---|---:|---:|---:|---:|---:|
+| Micro P / R / F1 | `0.194` / **0.436** / **0.269** | **0.209** / `0.349` / `0.261` | `0.180` / `0.403` / `0.249` | `0.170` / `0.326` / `0.223` | `0.172` / `0.365` / `0.234` |
+| Timestep FAR | `0.256` | **0.186** (`163.203` / 1k) | `0.259` | `0.225` | `0.248` |
+| Detected events (`66`) | `39` (`0.591`) | `30` (`0.455`) | `39` (`0.591`) | `36` (`0.545`) | **43** (**0.652**) |
+| Event precision | `0.172` | **0.260** | `0.159` | `0.215` | `0.133` |
+| FA events / 1k steps | `0.801` | **0.272** | `0.655` | `0.338` | `0.898` |
+| Mean delay (steps) | **69.846** | `77.267` | `72.974` | `153.472` | `185.837` |
+| Zero-det / `FAR >= 0.90` ch | `16` / `6` | `23` / `5` | `19` / `5` | `20` / `6` | **15** / **4** |
+
+**Key takeaway:** On SMAP, `E1-EWMA` achieved the **lowest false-alarm burden** across all evaluated models (`FAR=0.186`, `163.203` FP steps / 1k, `0.272` FA events / 1k) and the **highest point and event precision** (`0.209` and `0.260`), with micro F1 (`0.261`) just behind `E1` (`0.269`). However, its one-step-ahead exponential smoothing adapted to slower or sustained anomalies, resulting in lower event recall (`30/66 = 0.455`) and more zero-detection channels (`23/52`) than `E1` (`39/66`, `16/52`).

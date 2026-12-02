@@ -95,6 +95,7 @@ def test_load_manifest_channels_supports_smap_msl_and_exclusions(tmp_path: Path)
         ("configs/msl_baseline.yaml", "robust_zscore"),
         ("configs/msl_isolation_forest.yaml", "isolation_forest"),
         ("configs/msl_autoencoder.yaml", "reconstruction_autoencoder"),
+        ("configs/msl_ewma.yaml", "ewma"),
     ],
 )
 def test_msl_configs_match_shared_protocol(cfg_path: str, expected_model: str) -> None:
