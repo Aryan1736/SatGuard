@@ -95,7 +95,8 @@
   - Status note (`2026-12-03`): Implemented on `feat/experiment-leaderboard` in `src/satguard/training/leaderboard.py` and `configs/leaderboard.yaml` with tests in `tests/test_leaderboard.py`. Aggregates saved `run_summary.json` runs into deterministic `leaderboard.md`, `leaderboard.csv`, and `leaderboard.json` outputs under `artifacts/runs/leaderboard/`, ranks runs per benchmark, and validates protocol compatibility (dataset/subset, channel/exclusion lists, split/windowing, threshold rule, aggregation settings, and seed).
 - [x] **Add model/threshold sensitivity analysis and ablation studies.**
   - Status note (`2026-12-03`): Completed on `feat/threshold-sensitivity-analysis` (`src/satguard/training/sensitivity.py`, `configs/threshold_sensitivity.yaml`, `tests/test_threshold_sensitivity.py`, `reports/threshold_sensitivity.md`). Evaluated `E1` and `E3` across validation-only `quantile` (`0.95`, `0.99`, `0.995`) and `mean_std` (`2.0`, `3.0`, `4.0`) on the `52` eligible SMAP channels using saved artifacts without retraining, including explicit analysis of `A-5`, `A-6`, `A-8`, and `A-9`.
-- [ ] Improve dashboard filtering, export, and visual comparison.
+- [x] **Improve dashboard filtering, export, and visual comparison.**
+  - Status note (`2026-12-03`): Completed on `feat/dashboard-comparison-export` in `app/dashboard.py` and `app/dashboard_helpers.py` with tests in `tests/test_phase3_dashboard.py`. Added run filtering (model type, subset, synthetic flag), channel filtering (ID substring and saved evaluation status), preliminary and post-inference-validated two-run score/interval comparison, a `Discovered Runs Summary` table, and deterministic CSV (primary run) and JSON (with provenance and optional comparison) interval exports.
 - [ ] Add containerization or deployment after local setup and tests are stable.
 
 ## Out of scope for the initial prototype
