@@ -1,5 +1,5 @@
 # Local datasets (raw and processed)
-data/
+/data/
 
 # Python bytecode and caches
 __pycache__/
