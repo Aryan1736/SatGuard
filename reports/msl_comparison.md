@@ -128,3 +128,12 @@ All three runs used the shared SMAP baseline protocol: chronological `80/20` `tr
 2. **Small validation tails:** `C-2` (`6` val windows), `T-8` (`6` val windows), and `S-2` (`9` val windows) share the same empirical `0.99`-quantile saturation seen on SMAP (`A-5`, `A-6`, `A-8`, `A-9`).
 3. **Single threshold rule:** Only `quantile=0.99` was evaluated here to match the primary SMAP comparison; `mean_std` sensitivity and alert-interval post-processing (`merge_gap_steps`, `min_interval_steps`) were not run on MSL.
 4. **No root-cause or operational claims:** Anomaly scores indicate statistical deviation from `train_fit` patterns only, not physical fault diagnosis or flight readiness.
+
+---
+
+## 7. `E4` Update — Compact Causal 1D CNN Forecaster (`2026-12-03`)
+
+`E4` (`ForecastingCNN`, `configs/msl_forecasting.yaml`, `horizon=1`, `hidden_channels=32`, `kernel_size=5`, `seed=42`) was also evaluated on the same `26` eligible MSL channels (`artifacts/runs/e4_forecasting_cnn_msl26/`):
+
+- **Measured MSL metrics:** Micro `P=0.135`, `R=0.562`, `F1=0.218`, `FAR=0.424` (`379.180` FP steps / 1k), `event_recall=0.706` (`24/34`), `event_precision=0.238`, `fa_events_per_1k=1.501`, `mean_delay=27.917` steps (`6/26` zero-detection channels; `3/26` channels with `FAR >= 0.90`).
+- **Comparison:** On MSL, `E4` outperformed `E1` (`0.206`) and `E2` (`0.192`) on micro F1 (`0.218`) and achieved the **lowest mean detection delay (`27.917` steps)** of all evaluated MSL models, while `E3` remained the strongest overall MSL detector (`F1=0.244`, `event_recall=0.853`, `fa_events_per_1k=0.551`).

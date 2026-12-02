@@ -144,3 +144,20 @@ Deferring **`E4`** remains supported by the current evidence:
 - **What the current results support:** Under both `time_agg=mean` (`E3`) and `time_agg=max` (`E3-max`), the reconstruction autoencoder did not surpass `E1` (`RobustZScoreBaseline`) or `E2` on micro F1 or event recall, though it substantially reduced false-alarm events. Moreover, the largest failure modes—high timestep FAR (`0.208`–`0.259`), `4`–`6`-window validation tails (`A-5`, `A-6`, `A-8`, `A-9`), and `16`–`21` channels with zero detected events—affect all evaluated models (`E1`, `E2`, `E3`, `E3-max`).
 - **What `E3-max` resolved:** Matching `time_agg=max` to `E1` (`E3-max`) confirmed that `E1`'s recall/F1 advantage over `E3` is not explained by `time_agg=max` alone; under the `0.99` validation-quantile rule, `E3-max` became more conservative rather than more sensitive.
 - **What `E4` *would* answer if revisited later:** `E4` would test whether an explicit temporal forecasting objective (predicting future steps from recent context) improves detection delay and event recall on channels where `2500`-dim window reconstruction misses or delays dynamic anomalies. That remains a valid future comparison alongside threshold-method sensitivity sweeps.
+
+---
+
+## 7. `E4` Update — Compact Causal 1D CNN Forecaster (`2026-12-03`)
+
+`E4` (`ForecastingCNN`, `configs/phase2_forecasting.yaml`: two-layer causal `Conv1d`, `horizon=1`, `hidden_channels=32`, `kernel_size=5`, `time_agg=mean`, `channel_agg=mean`, `seed=42`) was subsequently evaluated under the identical `52`-channel SMAP protocol (`artifacts/runs/e4_forecasting_cnn_smap52/`):
+
+| Metric | `E1` RobustZScore | `E2` IsolationForest | `E3` ReconstructionAE | `E4` ForecastingCNN |
+|---|---:|---:|---:|---:|
+| Micro P / R / F1 | `0.194` / `0.436` / **0.269** | `0.180` / `0.403` / `0.249` | `0.170` / `0.326` / `0.223` | `0.172` / `0.365` / `0.234` |
+| Timestep FAR | `0.256` | `0.259` | **0.225** | `0.248` |
+| Detected events (`66`) | `39` (`0.591`) | `39` (`0.591`) | `36` (`0.545`) | **43** (**0.652**) |
+| FA events / 1k steps | `0.801` | `0.655` | **0.338** | `0.898` |
+| Mean delay (steps) | **69.846** | `72.974` | `153.472` | `185.837` |
+| Zero-det / `FAR >= 0.90` ch | `16` / `6` | `19` / `5` | `20` / `6` | **15** / **4** |
+
+**Key takeaway:** On SMAP, `E4` achieved the highest micro and macro event recall (`43/66 = 0.652` and `0.699`), fewest zero-detection channels (`15/52`), fewest `FAR >= 0.90` channels (`4/52`), and outperformed `E3` on micro F1 (`0.234` vs `0.223`), at the cost of higher false-alarm events (`0.898` vs `0.338`) and higher mean detection delay (`185.8` steps). `E1` remains the highest-F1 default, `E3` remains the lowest-false-alarm model, and `E4` provides the highest event-level coverage on SMAP.

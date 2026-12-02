@@ -13,7 +13,7 @@ Can compact self-supervised time-series models detect unusual spacecraft telemet
 - [x] Dataset feasibility inspection completed
 - [x] Evaluation split and label interpretation verified
 - [x] Baseline experiments completed
-- [ ] Learned-model experiments completed
+- [x] Learned-model experiments completed
 - [x] Results reviewed and documented
 
 Do not mark an experiment complete until its configuration, outputs, and evaluation procedure are recorded.
@@ -112,10 +112,11 @@ Populate this table only after runs have been completed under the documented pro
 | Isolation Forest (`E2`) | 0.180 | 0.403 | 0.249 | 0.655 FA events / 1k steps (226.858 FP steps / 1k) | 72.974 steps (mean) | 39 / 66 events (0.591 event recall; 0.159 event precision) | `isolation_forest` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Reconstruction autoencoder (`E3`) | 0.170 | 0.326 | 0.223 | 0.338 FA events / 1k steps (197.108 FP steps / 1k) | 153.472 steps (mean) | 36 / 66 events (0.545 event recall; 0.215 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Reconstruction autoencoder ablation (`E3-max`) | 0.155 | 0.270 | 0.197 | 0.310 FA events / 1k steps (182.412 FP steps / 1k) | 164.788 steps (mean) | 33 / 66 events (0.500 event recall; 0.240 event precision) | `reconstruction_autoencoder` (`time_agg=max`, matched to `E1`) on same `52/53` eligible SMAP channels; micro-pooled |
-| Optional 1D CNN forecaster | — | — | — | — | — | — | Not run |
+| Optional 1D CNN forecaster (`E4`) | 0.172 | 0.365 | 0.234 | 0.898 FA events / 1k steps (217.010 FP steps / 1k) | 185.837 steps (mean) | 43 / 66 events (0.652 event recall; 0.133 event precision) | `forecasting_cnn` (`horizon=1`, `hidden_channels=32`, `kernel_size=5`) on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | MSL statistical baseline (`E1-MSL`) | 0.128 | 0.535 | 0.206 | 0.950 FA events / 1k steps (385.445 FP steps / 1k) | 33.571 steps (mean) | 28 / 34 events (0.824 event recall; 0.337 event precision) | `robust_zscore` on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 | MSL Isolation Forest (`E2-MSL`) | 0.125 | 0.417 | 0.192 | 1.060 FA events / 1k steps (308.000 FP steps / 1k) | 87.000 steps (mean) | 20 / 34 events (0.588 event recall; 0.238 event precision) | `isolation_forest` on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 | MSL reconstruction AE (`E3-MSL`) | 0.151 | 0.634 | 0.244 | 0.551 FA events / 1k steps (374.472 FP steps / 1k) | 40.172 steps (mean) | 29 / 34 events (0.853 event recall; 0.412 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
+| MSL 1D CNN forecaster (`E4-MSL`) | 0.135 | 0.562 | 0.218 | 1.501 FA events / 1k steps (379.180 FP steps / 1k) | 27.917 steps (mean) | 24 / 34 events (0.706 event recall; 0.238 event precision) | `forecasting_cnn` (`horizon=1`, `hidden_channels=32`, `kernel_size=5`) on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 
 ### Threshold & Scoring Sensitivity Sweep (`2026-12-03`)
 
@@ -208,7 +209,26 @@ A validation-only sensitivity sweep (`configs/threshold_sensitivity.yaml`, `pyth
 | Artifact/checkpoint location | `artifacts/runs/e3_reconstruction_autoencoder_max_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
 | Notes, limitations, deviations | Controlled ablation changing only `time_agg` from `mean` to `max` (matching `E1`). `21/52` channels had `0` detected events; `D-12` excluded identically. Under the `0.99` validation-quantile rule, `time_agg=max` amplified validation reconstruction spikes and produced a more conservative threshold than `E3` (`mean`), further reducing false-alarm events (`0.310` vs `0.338`) and raising event precision (`0.240` vs `0.215`), while lowering micro F1 (`0.197` vs `0.223`) and event recall (`33/66` vs `36/66`). Confirms `E1`'s recall/F1 advantage over `E3` is not solely due to `time_agg=max`. |
 
-- **Scope & deviations:** `E3-max` (`time_agg=max`) was run as a controlled ablation on SMAP; `E4` (1D CNN forecaster) remains unimplemented.
+### E4 — Compact Causal 1D CNN Forecaster (`forecasting_cnn`, `2026-12-03`)
+
+| Field | Value |
+|---|---|
+| Experiment/run ID | `e4_forecasting_cnn_smap52` |
+| Date | `2026-12-03` |
+| Dataset source/version | NASA SMAP/MSL (`patrickfleith/nasa-anomaly-detection-dataset-smap-msl` v1), manifest `data/processed/smap_msl_manifest.json` |
+| Channels and time range | Same `52` eligible `SMAP` channels (`419,699` total test timesteps; `66` ground-truth anomaly events; `D-12` excluded). |
+| Train/validation/test boundaries | Per-channel chronological split: first `80%` of `train/` for `train_fit`, final `20%` tail of `train/` for `val`; `test/` kept untouched. |
+| Preprocessing and scaler fit period | `TelemetryScaler` fitted on `train_fit` only; zero-variance features use effective std `1.0`. |
+| Window length / stride | `100` / `10` (`overlap_any` label rule; source indices preserved). |
+| Model and configuration | `configs/phase2_forecasting.yaml` (`ForecastingCNN`, `_CausalCNNForecaster` two-layer causal `Conv1d`, `horizon=1`, `hidden_channels=32`, `kernel_size=5`, `MSELoss`, `Adam`, `epochs=20`, `batch_size=32`, `learning_rate=0.001`, `weight_decay=0.0`, `time_agg=mean`, `channel_agg=mean`, `random_state=42`, CPU). |
+| Random seed | `42` |
+| Threshold-selection method | Unsupervised validation-only (`val_scores` `0.99` quantile; no test scores or labels used). |
+| Software/dependency versions | Python `3.13.5`, NumPy `2.5.5`, scikit-learn `1.9.1`, PyTorch `2.15.0+cpu` |
+| Metrics and aggregation | Micro: `P=0.172`, `R=0.365`, `F1=0.234`, `FAR=0.248`, `event_recall=0.652` (`43/66`), `event_precision=0.133`, `fa_events_per_1k=0.898`, `mean_delay=185.837`. Macro: `P=0.146`, `R=0.414`, `F1=0.156`, `FAR=0.251`, `event_recall=0.699`. |
+| Artifact/checkpoint location | `artifacts/runs/e4_forecasting_cnn_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
+| Notes, limitations, deviations | `15/52` channels had `0` detected events (fewest among SMAP models); `4/52` channels had `FAR >= 0.90`; `D-12` excluded (`val_len=63 < 100`). Achieved highest SMAP micro and macro event recall (`43/66 = 0.652` and `0.699`) and outperformed `E3` on micro F1 (`0.234` vs `0.223`), at the cost of higher false-alarm events (`0.898` vs `0.338`) and higher mean detection delay (`185.8` steps). |
+
+- **Scope & deviations:** `E3-max` (`time_agg=max`) was run as a controlled ablation on SMAP; `E4` (`ForecastingCNN`) was evaluated on both SMAP (`52`) and MSL (`26`).
 
 ## Recorded Experiment Runs (MSL Extension, `2026-12-03`)
 
@@ -217,6 +237,7 @@ All `27` labeled MSL channels (`55` features) were accounted for under the share
 - **`e1_robust_zscore_msl26` (`configs/msl_baseline.yaml`):** Micro `P=0.128`, `R=0.535`, `F1=0.206`, `FAR=0.431`, `event_recall=0.824` (`28/34`), `event_precision=0.337`, `fa_events_per_1k=0.950`, `mean_delay=33.571` (`3/26` zero-detection channels).
 - **`e2_isolation_forest_msl26` (`configs/msl_isolation_forest.yaml`):** Micro `P=0.125`, `R=0.417`, `F1=0.192`, `FAR=0.344`, `event_recall=0.588` (`20/34`), `event_precision=0.238`, `fa_events_per_1k=1.060`, `mean_delay=87.000` (`8/26` zero-detection channels).
 - **`e3_reconstruction_autoencoder_msl26` (`configs/msl_autoencoder.yaml`):** Micro `P=0.151`, `R=0.634`, `F1=0.244`, `FAR=0.419`, `event_recall=0.853` (`29/34`), `event_precision=0.412`, `fa_events_per_1k=0.551`, `mean_delay=40.172` (`3/26` zero-detection channels).
+- **`e4_forecasting_cnn_msl26` (`configs/msl_forecasting.yaml`):** Micro `P=0.135`, `R=0.562`, `F1=0.218`, `FAR=0.424`, `event_recall=0.706` (`24/34`), `event_precision=0.238`, `fa_events_per_1k=1.501`, `mean_delay=27.917` (`6/26` zero-detection channels; lowest mean detection delay among MSL models).
 
 ## Interpretation and reporting
 
