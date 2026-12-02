@@ -33,23 +33,28 @@
 
 ## Phase 1 — Minimum viable research pipeline
 
-- [ ] **Preprocessing and time-aware splitting**
+- [x] **Preprocessing and time-aware splitting**
   - Acceptance: split by time/sequence according to the dataset structure; do not randomly split overlapping windows.
   - Acceptance: scalers/normalizers are fitted on training data only and reused unchanged for validation/test.
   - Acceptance: window generation records its configuration and preserves the mapping to source timestamps/indices.
-- [ ] **Simple anomaly baseline**
+  - Status note (`2026-12-02`): Completed on `feat/phase1-mvp-pipeline`. Implemented `split_train_validation` (chronological tail from `train/`, keeping `test/` untouched), `TelemetryScaler` (train-only fit with effective std `1.0` for zero-variance features), and `generate_windows` (`window_length=100`, `stride=10` defaults, `overlap_any` labeling, source-index preservation) in `src/satguard/data/preprocess.py` and `src/satguard/data/windows.py`.
+- [x] **Simple anomaly baseline**
   - Acceptance: implement a documented rolling-statistics or robust z-score baseline.
   - Acceptance: scores and thresholded detections can be produced for held-out data.
-- [ ] **Classical machine-learning baseline**
+  - Status note (`2026-12-02`): Completed on `feat/phase1-mvp-pipeline`. Implemented `RobustZScoreBaseline` in `src/satguard/models/baselines.py` with training-fitted median/MAD scaling, causal rolling mean option, and per-channel score contributions.
+- [x] **Classical machine-learning baseline**
   - Acceptance: implement Isolation Forest with explicit, reproducible configuration and train-only fitting.
-- [ ] **Common evaluation pipeline**
+  - Status note (`2026-12-02`): Completed on `feat/phase1-mvp-pipeline`. Implemented `IsolationForestBaseline` in `src/satguard/models/baselines.py` using deterministic window summary features and `random_state`-controlled `IsolationForest`.
+- [x] **Common evaluation pipeline**
   - Acceptance: compute precision, recall, and F1 where labels support them.
   - Acceptance: report false alarms per time unit or evaluation interval, detection delay where measurable, and event-level detection where labels provide event intervals.
   - Acceptance: support per-channel results when the dataset structure permits it.
   - Acceptance: threshold selection uses validation data only; final test results are not used to tune thresholds.
-- [ ] **Reproducible experiment outputs**
+  - Status note (`2026-12-02`): Completed on `feat/phase1-mvp-pipeline`. Implemented validation-only unsupervised `select_threshold` (`quantile`, `target_far`, `mean_std`) in `src/satguard/evaluation/threshold.py` and point/event evaluation (including unsorted-interval handling, detection delay, false alarms per 1k steps, and micro/macro aggregation) in `src/satguard/evaluation/metrics.py`.
+- [x] **Reproducible experiment outputs**
   - Acceptance: save configuration, dataset/split identifiers, metrics, and model/scaler artifacts for each run.
   - Acceptance: a run can be repeated from documented commands with the same configuration and seed, subject to hardware/library nondeterminism.
+  - Status note (`2026-12-02`): Completed on `feat/phase1-mvp-pipeline`. Implemented `configs/phase1_baseline.yaml` and `src/satguard/training/experiment.py` (supporting both manifest-backed datasets and `--synthetic` CPU demo runs), saving `run_summary.json` and per-channel `scaler.json`, `threshold.json`, and `model.pkl` under Git-ignored `artifacts/`. Verified with `pytest -v` (`18 passed`).
 
 ## Phase 2 — Learned models and research comparison
 
