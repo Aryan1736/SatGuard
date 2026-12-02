@@ -34,6 +34,7 @@ from satguard.evaluation.threshold import ThresholdConfig, select_threshold
 from satguard.models.autoencoder import ReconstructionAutoencoder
 from satguard.models.baselines import (
     AnomalyDetector,
+    EWMABaseline,
     IsolationForestBaseline,
     RobustZScoreBaseline,
 )
@@ -126,6 +127,12 @@ def build_detector(config: ExperimentConfig) -> AnomalyDetector:
             time_agg=str(params.get("time_agg", "max")),
             channel_agg=str(params.get("channel_agg", "mean")),
         )
+    if config.model_type == "ewma":
+        return EWMABaseline(
+            alpha=float(params.get("alpha", 0.2)),
+            time_agg=str(params.get("time_agg", "max")),
+            channel_agg=str(params.get("channel_agg", "mean")),
+        )
     if config.model_type == "isolation_forest":
         return IsolationForestBaseline(
             n_estimators=int(params.get("n_estimators", 100)),
@@ -160,7 +167,7 @@ def build_detector(config: ExperimentConfig) -> AnomalyDetector:
         )
     raise ValueError(
         f"Unsupported model_type {config.model_type!r}. "
-        "Supported: ('robust_zscore', 'isolation_forest', 'reconstruction_autoencoder', 'forecasting_cnn')."
+        "Supported: ('robust_zscore', 'ewma', 'isolation_forest', 'reconstruction_autoencoder', 'forecasting_cnn')."
     )
 
 
