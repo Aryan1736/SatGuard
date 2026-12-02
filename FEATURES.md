@@ -1,0 +1,105 @@
+# SatGuard — Feature Specification
+
+> A prioritized, implementation-oriented checklist for SatGuard. This document tracks intended product behavior; it does not imply that a feature is implemented or validated.
+
+## Status legend
+
+- [ ] Not started
+- [x] Complete (only mark after acceptance criteria are met)
+- [~] In progress
+- [!] Blocked / needs a decision
+
+## Guiding principles
+
+- Start with a small, reproducible end-to-end research pipeline before adding UI or deployment complexity.
+- Keep statistical/classical baselines as meaningful comparisons for learned models.
+- Use time-aware splits and fit preprocessing only on training data to prevent leakage.
+- Report false alarms as well as detection quality; do not optimize only for headline F1.
+- Treat SatGuard as a research prototype, not a flight-qualified or operational spacecraft safety system.
+
+## Phase 0 — Dataset feasibility and project foundation
+
+- [ ] **Inspect the NASA SMAP/MSL telemetry dataset**
+  - Acceptance: document the source, available files, channel/sequence structure, labels or anomaly intervals, licensing/usage notes, and any access or format issues in `DATASET.md`.
+  - Acceptance: produce a small feasibility report with dataset dimensions, missing/invalid values, label coverage, and a decision on the first usable subset.
+- [ ] **Establish reproducible project setup**
+  - Acceptance: documented environment/setup commands work on the development machine.
+  - Acceptance: dependencies are declared and a basic test command is available.
+- [ ] **Create data validation and loading utilities**
+  - Acceptance: validate required columns/shapes, timestamps or ordering where present, and finite numeric values; report actionable errors rather than silently discarding data.
+
+## Phase 1 — Minimum viable research pipeline
+
+- [ ] **Preprocessing and time-aware splitting**
+  - Acceptance: split by time/sequence according to the dataset structure; do not randomly split overlapping windows.
+  - Acceptance: scalers/normalizers are fitted on training data only and reused unchanged for validation/test.
+  - Acceptance: window generation records its configuration and preserves the mapping to source timestamps/indices.
+- [ ] **Simple anomaly baseline**
+  - Acceptance: implement a documented rolling-statistics or robust z-score baseline.
+  - Acceptance: scores and thresholded detections can be produced for held-out data.
+- [ ] **Classical machine-learning baseline**
+  - Acceptance: implement Isolation Forest with explicit, reproducible configuration and train-only fitting.
+- [ ] **Common evaluation pipeline**
+  - Acceptance: compute precision, recall, and F1 where labels support them.
+  - Acceptance: report false alarms per time unit or evaluation interval, detection delay where measurable, and event-level detection where labels provide event intervals.
+  - Acceptance: support per-channel results when the dataset structure permits it.
+  - Acceptance: threshold selection uses validation data only; final test results are not used to tune thresholds.
+- [ ] **Reproducible experiment outputs**
+  - Acceptance: save configuration, dataset/split identifiers, metrics, and model/scaler artifacts for each run.
+  - Acceptance: a run can be repeated from documented commands with the same configuration and seed, subject to hardware/library nondeterminism.
+
+## Phase 2 — Learned models and research comparison
+
+- [ ] **Compact reconstruction autoencoder**
+  - Acceptance: train on the designated normal training data (or the documented training protocol), score by reconstruction error, and evaluate using the common pipeline.
+  - Acceptance: document architecture, training settings, threshold-selection method, and limitations.
+- [ ] **Optional 1D CNN forecasting model**
+  - Acceptance: implement only after the baselines and autoencoder run end-to-end.
+  - Acceptance: forecasting-error scores use the same held-out evaluation and reporting conventions.
+- [ ] **Model comparison report**
+  - Acceptance: compare models on the same split and metrics, including false-alarm behavior and relevant event/channel breakdowns.
+  - Acceptance: describe trade-offs and uncertainty; do not claim superiority unsupported by the held-out results.
+
+## Phase 3 — Usable demonstration
+
+- [ ] **Batch scoring and anomaly-interval generation**
+  - Acceptance: convert point/window scores into documented anomaly intervals using configurable threshold and grouping rules.
+  - Acceptance: output includes timestamps/indices, score, threshold, and source channel/sequence where available.
+- [ ] **Inference API (FastAPI)**
+  - Acceptance: expose a documented health/status route and a scoring route with validated input/output schemas.
+  - Acceptance: load a selected, versioned model artifact; return clear validation errors and avoid retraining during requests.
+  - Acceptance: add API tests for valid input, invalid input, and model-loading/scoring behavior.
+- [ ] **Streamlit dashboard**
+  - Acceptance: allow selection of a dataset sequence/channel and display telemetry, anomaly scores, threshold, and detected intervals.
+  - Acceptance: clearly distinguish ground-truth labels from model predictions and show the model/experiment version.
+  - Acceptance: handle empty or unavailable data with a clear message.
+
+## Optional enhancements — only after the core pipeline is reliable
+
+- [ ] Compare additional robust/statistical baselines.
+- [ ] Add configuration-driven experiments and a compact results leaderboard.
+- [ ] Add model/threshold sensitivity analysis and ablation studies.
+- [ ] Improve dashboard filtering, export, and visual comparison.
+- [ ] Add containerization or deployment after local setup and tests are stable.
+
+## Out of scope for the initial prototype
+
+- Flight-qualified or safety-critical deployment.
+- Claims of real-time spacecraft operations or guaranteed anomaly detection.
+- Automated spacecraft control, command generation, or remediation.
+- Large-scale distributed training or complex infrastructure before dataset feasibility is established.
+- Adding models solely for novelty without a clear evaluation question.
+
+## Definition of done for a feature
+
+A feature may be marked complete only when:
+
+1. Its acceptance criteria above are satisfied or explicitly revised with rationale.
+2. Relevant tests pass and the change has been reviewed.
+3. Data leakage, validation behavior, and failure cases have been considered where applicable.
+4. Documentation and reproducible commands are updated.
+5. The feature is committed on its own feature branch and merged according to the project workflow.
+
+## Current status
+
+All items are initially **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.

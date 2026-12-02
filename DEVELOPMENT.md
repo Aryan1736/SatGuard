@@ -1,0 +1,140 @@
+# SatGuard Development Guide
+
+## 1. Purpose
+
+This guide defines the day-to-day development workflow for SatGuard. SatGuard is a research-driven, laptop-feasible prototype for spacecraft telemetry anomaly detection—not a flight-ready monitoring system or a fault-diagnosis product.
+
+The repository is developed incrementally: one feature at a time, on a dedicated Git branch, with a focused Antigravity implementation prompt and a commit/push after the feature is reviewed and verified.
+
+## 2. Source-of-Truth Documents
+
+Before making changes, read these repository-root documents:
+
+1. `AGENTS.md` — project-wide AI instructions, constraints, and document precedence rules.
+2. `PROJECT_PLAN.md` — research question, high-level scope, dataset strategy, models, evaluation, and milestones.
+3. `FEATURES.md` — prioritized feature checklist, phases, acceptance criteria, and current feature status.
+4. `DATASET.md` — dataset selection, feasibility checks, manifest schema, data-handling rules, and verification status.
+5. `EXPERIMENTS.md` — experiment stages (`E0`–`E4`), evaluation protocol, metrics, run-record template, and results summary.
+6. `ARCHITECTURE.md` — component responsibilities, data flow, and repository layout.
+7. `DEVELOPMENT.md` — workflow and quality checks.
+
+If implementation details conflict with these documents, stop and resolve the conflict before coding (following the precedence rule in `AGENTS.md`). Update the relevant document when an approved decision changes the plan; do not silently change scope.
+
+## 3. Feature-by-Feature Workflow
+
+Use this sequence for each feature:
+
+1. **Choose one small feature.** Check `FEATURES.md` first to select the next feature, confirm its phase/dependencies, and review its acceptance criteria. Define its purpose, inputs, outputs, and avoid combining unrelated work.
+2. **Create a feature branch** from the current integration branch (normally `main`). Use a descriptive name such as `feat/data-manifest` or `fix/window-boundaries`.
+3. **Inspect the current repository.** Check existing code, configuration, tests, and Git status before editing, as well as `DATASET.md` or `EXPERIMENTS.md` when the feature touches data, models, or evaluation. Preserve working changes and do not overwrite unrelated work.
+4. **Prepare the implementation prompt.** Give Antigravity the feature goal, relevant file paths, constraints from the project documents, acceptance criteria, and required tests. Ask it to implement only that feature.
+5. **Review the diff.** Confirm the changes match the request, are limited in scope, and do not introduce unapproved dependencies, data, credentials, or unrelated refactors.
+6. **Run appropriate checks.** Execute the focused tests and relevant project checks. Review failures rather than ignoring or masking them.
+7. **Inspect the result manually.** Check outputs, edge cases, data leakage risks, and whether documentation/configuration needs updating.
+8. **Commit the completed feature** with a clear, specific message.
+9. **Push the feature branch** and integrate it using the repository's chosen GitHub workflow. Do not commit directly to `main` unless explicitly decided.
+10. **Record the outcome.** Update feature status in `FEATURES.md` (marking `[x]` only after all acceptance criteria and checks are met, or `[~]`/`[!]` as appropriate). When applicable, update dataset verification status and decisions in `DATASET.md`, and record experiment configurations, metrics, and outcomes in `EXPERIMENTS.md`. Note what changed, checks run, and any known limitation before starting the next feature.
+
+Do not begin the next feature while the current feature has unresolved failures or unclear behavior.
+
+## 4. Branch and Commit Conventions
+
+Recommended branch prefixes:
+
+- `feat/` — new capability
+- `fix/` — bug fix
+- `docs/` — documentation-only change
+- `test/` — test-focused change
+- `refactor/` — behavior-preserving restructuring
+
+Keep branches focused and short-lived. Use commit messages that describe the change, for example:
+
+- `docs: add project development workflow`
+- `feat: add telemetry dataset manifest`
+- `test: cover telemetry validation edge cases`
+- `fix: prevent windows crossing split boundary`
+
+Do not commit raw or processed datasets, model weights, generated reports, local environment files, API keys, or other secrets unless explicitly approved. Keep Git status clean before switching branches.
+
+## 5. Antigravity Prompt Checklist
+
+Each implementation prompt should state:
+
+- **Feature:** one precise outcome.
+- **Context:** relevant source files and project documents to read first (including `FEATURES.md`, and `DATASET.md`/`EXPERIMENTS.md` where applicable).
+- **Scope:** what may be changed and what must not be changed.
+- **Acceptance criteria:** observable conditions for completion.
+- **Tests:** tests to add or run, including edge cases.
+- **Constraints:** preserve existing behavior, avoid unrelated refactors, and do not invent data or results.
+- **Completion report:** ask for changed files, design decisions, commands run, test results, and remaining limitations.
+
+Antigravity should implement the requested feature, not independently redefine the research plan or generate/replace project guidance documents unless explicitly asked.
+
+## 6. Python Environment and Commands
+
+Use the Python version and dependency manager declared by the repository. Do not assume a package manager or exact command before checking the existing setup. Keep dependencies minimal and record approved additions in the project's dependency configuration.
+
+Once the repository has its environment and scripts configured, use the corresponding project commands for:
+
+- installing declared dependencies;
+- running focused tests and the full test suite;
+- linting and formatting, if configured;
+- running data inspection or pipeline scripts;
+- launching the API and dashboard locally.
+
+If a command is not configured, do not claim it was run. Report the exact command attempted and its result. Keep core data processing, training, evaluation, and inference runnable on a CPU-capable laptop where practical.
+
+## 7. Testing Expectations
+
+Add tests alongside reusable behavior. Prioritize:
+
+- data validation for missing, malformed, duplicated, or unexpected inputs;
+- window generation boundaries and split isolation;
+- preprocessing fit/transform behavior, ensuring test data does not affect fitted parameters;
+- score aggregation and alert interval post-processing;
+- threshold selection using validation data only;
+- API input validation and response shape;
+- deterministic behavior where a seed is supported.
+
+Use small synthetic fixtures for unit tests. Clearly label synthetic data and never present it as benchmark evidence. Avoid tests that require downloading the full dataset unless they are explicitly designated as integration tests.
+
+## 8. Research and Data Integrity
+
+- Keep source dataset files immutable and outside version control.
+- Record dataset provenance, channel identifiers, split boundaries, and exclusions.
+- Do not randomly split overlapping time-series windows.
+- Fit scalers and other learned preprocessing on training data only.
+- Keep anomalous labels out of normal-only training windows.
+- Select thresholds on validation data; do not tune against the final test set.
+- Evaluate models on the same approved split and with the same metric implementation.
+- Report measured results only. Do not fabricate scores, plots, detections, or performance claims.
+- Distinguish anomaly detection from fault diagnosis: an alert indicates unusual behavior, not a confirmed cause.
+
+## 9. Code and Repository Practices
+
+- Put reusable logic in tested modules; use notebooks for exploration, not as the only implementation.
+- Keep data, models, training, evaluation, inference, API, and dashboard responsibilities separated as described in `ARCHITECTURE.md`.
+- Prefer explicit configuration and documented defaults over hidden constants.
+- Handle invalid input with clear errors; do not silently discard data or labels.
+- Keep logs useful and avoid logging secrets or unnecessary sensitive information.
+- Update tests and relevant documentation when behavior or interfaces change.
+- Avoid adding a framework, service, or deployment target without a clear need and approval.
+
+## 10. Definition of Done
+
+A feature is complete when:
+
+- it satisfies the agreed acceptance criteria;
+- implementation is limited to the intended scope;
+- relevant tests and checks pass, or failures are explicitly documented;
+- data leakage and reproducibility implications have been considered;
+- configuration and documentation are updated where needed (including `FEATURES.md` status, and `DATASET.md` or `EXPERIMENTS.md` when applicable);
+- the diff has been reviewed;
+- it is committed and pushed on its feature branch;
+- the completion summary states changes, verification, and known limitations.
+
+## 11. Initial Development Order
+
+Begin with dataset feasibility and inspection before model training or dashboard work. The first deliverable should document available channels, sample counts, label format and intervals, missing/invalid values, train/test boundaries, and representative plots. Use the findings to confirm the data pipeline and freeze the evaluation split before implementing baselines.
+
+Follow the milestone order in `PROJECT_PLAN.md`; do not skip ahead to neural models, deployment, or elaborate UI features before the foundational data and evaluation workflow is reliable.
