@@ -8,7 +8,7 @@ SatGuard is a research-driven AI engineering prototype for detecting anomalous p
 
 **Scope:** A one-month, laptop-feasible prototype using public telemetry. SatGuard is not flight-ready and must not be presented as suitable for operational spacecraft monitoring.
 
-**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. All planned phases, dataset checks, and experiments are currently **not started**.
+**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phase 0 (dataset feasibility and validation), Phase 1 (MVP pipeline and `E1`/`E2` baselines), and Phase 2 (`E3` reconstruction autoencoder and `reports/model_comparison.md`, with optional `E4` deferred) are complete; Phase 3 (inference API and dashboard) is next.
 
 ## 2. Problem and Research Question
 

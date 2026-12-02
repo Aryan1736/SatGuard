@@ -65,9 +65,10 @@
 - [ ] **Optional 1D CNN forecasting model**
   - Acceptance: implement only after the baselines and autoencoder run end-to-end.
   - Acceptance: forecasting-error scores use the same held-out evaluation and reporting conventions.
-- [ ] **Model comparison report**
+- [x] **Model comparison report**
   - Acceptance: compare models on the same split and metrics, including false-alarm behavior and relevant event/channel breakdowns.
   - Acceptance: describe trade-offs and uncertainty; do not claim superiority unsupported by the held-out results.
+  - Status note (`2026-12-02`): Completed on `docs/phase2-model-comparison` in `reports/model_comparison.md`. Compared `E1` (`RobustZScoreBaseline`), `E2` (`IsolationForestBaseline`), and `E3` (`ReconstructionAutoencoder`) on the same `52` eligible SMAP channels (`419,699` timesteps, `66` events); recommended carrying `E1` forward as the default Phase 3 model (with `E3` optionally selectable for lower false-alarm event rate) and deferring `E4`.
 
 ## Phase 3 — Usable demonstration
 
@@ -111,4 +112,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-All items are initially **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, and 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred) are complete. Phase 3 (batch scoring, FastAPI inference service, and Streamlit dashboard) is **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
