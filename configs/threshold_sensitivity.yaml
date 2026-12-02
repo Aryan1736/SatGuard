@@ -1,0 +1,36 @@
+# SatGuard Threshold & Scoring Sensitivity Analysis Configuration
+dataset_root: data/raw/smap_msl
+manifest_path: data/processed/smap_msl_manifest.json
+output_dir: artifacts/runs/threshold_sensitivity
+
+runs:
+  - name: E1
+    run_dir: artifacts/runs/e1_robust_zscore_smap52
+  - name: E3
+    run_dir: artifacts/runs/e3_reconstruction_autoencoder_smap52
+
+thresholds:
+  - label: quantile_0.95
+    method: quantile
+    quantile: 0.95
+  - label: quantile_0.99
+    method: quantile
+    quantile: 0.99
+  - label: quantile_0.995
+    method: quantile
+    quantile: 0.995
+  - label: mean_std_2.0
+    method: mean_std
+    std_multiplier: 2.0
+  - label: mean_std_3.0
+    method: mean_std
+    std_multiplier: 3.0
+  - label: mean_std_4.0
+    method: mean_std
+    std_multiplier: 4.0
+
+focus_channels:
+  - A-5
+  - A-6
+  - A-8
+  - A-9
