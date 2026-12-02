@@ -14,6 +14,11 @@ from satguard.data.ingest import (
     load_label_records,
     load_npy_array,
 )
+from satguard.data.preprocess import (
+    ChronologicalSplit,
+    TelemetryScaler,
+    split_train_validation,
+)
 from satguard.data.validate import (
     ChannelValidationReport,
     DatasetValidationReport,
@@ -22,25 +27,42 @@ from satguard.data.validate import (
     validate_channel,
     validate_dataset,
 )
+from satguard.data.windows import (
+    DEFAULT_STRIDE,
+    DEFAULT_WINDOW_LENGTH,
+    WindowConfig,
+    WindowedSplit,
+    generate_windows,
+    intervals_to_timestep_mask,
+)
 
 if TYPE_CHECKING:
     from satguard.data.manifest import build_manifest, generate_manifest
 
 __all__ = [
+    "DEFAULT_STRIDE",
+    "DEFAULT_WINDOW_LENGTH",
     "REQUIRED_LABEL_COLUMNS",
     "ChannelArrays",
     "ChannelValidationReport",
+    "ChronologicalSplit",
     "DataIngestionError",
     "DataValidationError",
     "DatasetValidationReport",
     "LabelRecord",
+    "TelemetryScaler",
     "ValidationIssue",
+    "WindowConfig",
+    "WindowedSplit",
     "build_manifest",
     "discover_channel_files",
     "generate_manifest",
+    "generate_windows",
+    "intervals_to_timestep_mask",
     "load_channel_arrays",
     "load_label_records",
     "load_npy_array",
+    "split_train_validation",
     "validate_channel",
     "validate_dataset",
 ]
