@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 import sklearn
+import torch
 import yaml
 
 from satguard.data.ingest import load_channel_arrays, load_label_records
@@ -29,6 +30,7 @@ from satguard.evaluation.metrics import (
     evaluate_channel,
 )
 from satguard.evaluation.threshold import ThresholdConfig, select_threshold
+from satguard.models.autoencoder import ReconstructionAutoencoder
 from satguard.models.baselines import (
     AnomalyDetector,
     IsolationForestBaseline,
@@ -126,9 +128,21 @@ def build_detector(config: ExperimentConfig) -> AnomalyDetector:
             contamination=params.get("contamination", "auto"),
             random_state=int(params.get("random_state", config.seed)),
         )
+    if config.model_type == "reconstruction_autoencoder":
+        return ReconstructionAutoencoder(
+            hidden_dim=int(params.get("hidden_dim", 32)),
+            latent_dim=int(params.get("latent_dim", 8)),
+            epochs=int(params.get("epochs", 20)),
+            batch_size=int(params.get("batch_size", 32)),
+            learning_rate=float(params.get("learning_rate", 1e-3)),
+            weight_decay=float(params.get("weight_decay", 0.0)),
+            time_agg=str(params.get("time_agg", "mean")),
+            channel_agg=str(params.get("channel_agg", "mean")),
+            random_state=int(params.get("random_state", config.seed)),
+        )
     raise ValueError(
         f"Unsupported model_type {config.model_type!r}. "
-        "Supported: ('robust_zscore', 'isolation_forest')."
+        "Supported: ('robust_zscore', 'isolation_forest', 'reconstruction_autoencoder')."
     )
 
 
@@ -342,6 +356,7 @@ def run_experiment(
             "python": platform.python_version(),
             "numpy": np.__version__,
             "scikit_learn": sklearn.__version__,
+            "torch": torch.__version__,
         },
         "dataset": dataset_metadata or {"dataset_name": config.dataset_name},
         "aggregate_metrics": aggregate,

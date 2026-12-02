@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import pickle
 
 import numpy as np
 import pytest
+import torch
 
 from satguard.models import DetectorScores, ReconstructionAutoencoder
+from satguard.training.experiment import (
+    ExperimentConfig,
+    build_detector,
+    generate_synthetic_channels,
+    load_experiment_config,
+    main as experiment_main,
+    run_experiment,
+)
 
 
 def _make_synthetic_windows(
@@ -120,3 +131,78 @@ def test_autoencoder_validation_and_error_handling() -> None:
         ReconstructionAutoencoder(hidden_dim=0)
     with pytest.raises(ValueError, match="time_agg"):
         ReconstructionAutoencoder(time_agg="sum")
+
+
+def test_phase2_config_loading_and_build_detector() -> None:
+    cfg = load_experiment_config(Path("configs/phase2_autoencoder.yaml"))
+    assert cfg.model_type == "reconstruction_autoencoder"
+    assert cfg.val_fraction == 0.2
+    assert cfg.window_length == 100
+    assert cfg.stride == 10
+    assert cfg.label_rule == "overlap_any"
+    assert cfg.threshold.method == "quantile"
+    assert cfg.threshold.quantile == 0.99
+    assert cfg.seed == 42
+
+    detector = build_detector(cfg)
+    assert isinstance(detector, ReconstructionAutoencoder)
+    assert detector.get_config()["hidden_dim"] == cfg.model_params["hidden_dim"]
+    assert detector.get_config()["latent_dim"] == cfg.model_params["latent_dim"]
+    assert detector.get_config()["epochs"] == cfg.model_params["epochs"]
+
+
+def test_autoencoder_end_to_end_synthetic_and_pickle_roundtrip(tmp_path: Path) -> None:
+    channels = generate_synthetic_channels(seed=42, n_channels=2, train_length=400, test_length=400)
+    cfg = ExperimentConfig(
+        model_type="reconstruction_autoencoder",
+        val_fraction=0.2,
+        window_length=50,
+        stride=10,
+        seed=42,
+        model_params={"hidden_dim": 16, "latent_dim": 4, "epochs": 6, "batch_size": 16},
+        dataset_name="synthetic_test",
+    )
+
+    out1 = tmp_path / "run1"
+    out2 = tmp_path / "run2"
+    sum1 = run_experiment(channels, cfg, out1)
+    sum2 = run_experiment(channels, cfg, out2)
+
+    assert sum1["software_versions"]["torch"] == torch.__version__
+    assert sum1["aggregate_metrics"] == sum2["aggregate_metrics"]
+
+    # Verify pickle serialization/restoration produces identical scores
+    model_path = out1 / "artifacts" / channels[0].channel_id / "model.pkl"
+    assert model_path.is_file()
+    with model_path.open("rb") as handle:
+        restored = pickle.load(handle)
+    assert isinstance(restored, ReconstructionAutoencoder)
+
+    probe_windows = _make_synthetic_windows(n_windows=4, window_length=50, n_features=6, seed=99)
+    direct = build_detector(cfg).fit(
+        _make_synthetic_windows(n_windows=10, window_length=50, n_features=6, seed=1)
+    )
+    assert direct.score_windows(probe_windows).window_scores.shape == (4,)
+
+    restored_scores = restored.score_windows(probe_windows)
+    assert np.all(np.isfinite(restored_scores.window_scores))
+    assert restored_scores.channel_scores is not None
+    assert restored_scores.channel_scores.shape == (4, 6)
+
+    # Re-pickling and unpickling preserves exact scores
+    restored_again = pickle.loads(pickle.dumps(restored))
+    again_scores = restored_again.score_windows(probe_windows)
+    assert np.allclose(restored_scores.window_scores, again_scores.window_scores, atol=0.0, rtol=0.0)
+    assert again_scores.channel_scores is not None
+    assert np.allclose(restored_scores.channel_scores, again_scores.channel_scores, atol=0.0, rtol=0.0)
+
+    # CLI synthetic smoke run with phase2_autoencoder.yaml
+    cli_out = tmp_path / "cli_ae"
+    rc = experiment_main(
+        ["--config", "configs/phase2_autoencoder.yaml", "--synthetic", "--output-dir", str(cli_out)]
+    )
+    assert rc == 0
+    cli_summary = json.loads((cli_out / "run_summary.json").read_text(encoding="utf-8"))
+    assert cli_summary["config"]["model_type"] == "reconstruction_autoencoder"
+    assert cli_summary["software_versions"]["torch"] == torch.__version__
+    assert cli_summary["aggregate_metrics"]["n_channels"] == 3
