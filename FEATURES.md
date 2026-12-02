@@ -116,4 +116,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and **Streamlit dashboard**) are complete. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and **Streamlit dashboard**) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
