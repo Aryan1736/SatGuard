@@ -1,0 +1,28 @@
+# SatGuard — Causal EWMA Residual Baseline Configuration (SMAP)
+dataset_name: smap_msl
+subset: SMAP
+
+# Chronological validation tail carved from train/ (test/ stays untouched)
+val_fraction: 0.2
+
+# Experiment-level sliding window settings (not dataset-derived cadence)
+window_length: 100
+stride: 10
+label_rule: overlap_any
+
+# Unsupervised validation-only threshold selection
+threshold:
+  method: quantile
+  quantile: 0.99
+  target_far: 0.01
+  std_multiplier: 3.0
+
+# Reproducibility
+seed: 42
+
+# Detector: causal one-step-ahead EWMA residual baseline
+model_type: ewma
+model_params:
+  alpha: 0.2
+  time_agg: max
+  channel_agg: mean
