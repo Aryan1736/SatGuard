@@ -27,8 +27,9 @@
   - Acceptance: documented environment/setup commands work on the development machine.
   - Acceptance: dependencies are declared and a basic test command is available.
   - Status note (`2026-12-02`): Completed on `feat/project-setup`. Added `pyproject.toml` with Phase 0–1 core dependencies (`numpy`, `pandas`, `scikit-learn`, `pyyaml`, and `pytest` under `dev`), `src/satguard/__init__.py`, `tests/test_smoke.py`, `.gitignore` rules, and `README.md` setup/test instructions; verified `.venv` creation, `pip install -e ".[dev]"`, and `pytest -v` (`2 passed`).
-- [ ] **Create data validation and loading utilities**
+- [x] **Create data validation and loading utilities**
   - Acceptance: validate required columns/shapes, timestamps or ordering where present, and finite numeric values; report actionable errors rather than silently discarding data.
+  - Status note (`2026-12-02`): Completed on `feat/data-validation`. Added `src/satguard/data/` (`ingest.py`, `validate.py`, `manifest.py`, `__init__.py`) and synthetic-fixture tests in `tests/test_data_validation.py` (`9 passed` total with `tests/test_smoke.py`). Validates 2D numeric arrays, train/test feature parity, finite values, `num_values` vs test length, interval bounds, duplicate/missing label rows (`P-2`, `T-10`), unsorted intervals (`P-1`, `E-12`, `P-11` as warnings preserving source order), and zero-variance `train[:, 0]` (as warnings/metadata). Generates `data/processed/smap_msl_manifest.json` (`82` total, `53` included `SMAP` channels, `29` excluded) under Git-ignored `data/processed/`.
 
 ## Phase 1 — Minimum viable research pipeline
 

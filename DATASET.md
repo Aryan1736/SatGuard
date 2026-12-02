@@ -100,12 +100,12 @@ Do not commit credentials, private data, or large raw dataset files. Provide set
 - [x] Primary benchmark downloaded
 - [x] Source files and label metadata inspected
 - [x] Feasibility report completed
-- [ ] Dataset manifest created
+- [x] Dataset manifest created
 - [ ] Split and label semantics documented
 - [ ] Preprocessing/windowing decisions recorded
-- [ ] Dataset validation tests added
+- [x] Dataset validation tests added
 
-**Current status: downloaded and inspected; manifest, split/validation design, and preprocessing decisions pending.**
+**Current status: downloaded, inspected, and validated with machine-readable manifest (`data/processed/smap_msl_manifest.json`) and synthetic-fixture tests; split/label semantics and preprocessing/windowing decisions pending.**
 
 ### Verified feasibility findings (`2026-12-02`)
 
