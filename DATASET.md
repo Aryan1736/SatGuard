@@ -97,12 +97,23 @@ Do not commit credentials, private data, or large raw dataset files. Provide set
 
 ## Current status
 
-- [ ] Primary benchmark downloaded
-- [ ] Source files and label metadata inspected
-- [ ] Feasibility report completed
+- [x] Primary benchmark downloaded
+- [x] Source files and label metadata inspected
+- [x] Feasibility report completed
 - [ ] Dataset manifest created
 - [ ] Split and label semantics documented
 - [ ] Preprocessing/windowing decisions recorded
 - [ ] Dataset validation tests added
 
-**Current status: not yet verified.** Update this checklist only after each item is completed and checked against the actual files.
+**Current status: downloaded and inspected; manifest, split/validation design, and preprocessing decisions pending.**
+
+### Verified feasibility findings (`2026-12-02`)
+
+- **Local location:** `data/raw/smap_msl/` (excluded from Git via root `.gitignore` rule `data/`).
+- **Download source & license:** Downloaded via `kagglehub` from [`patrickfleith/nasa-anomaly-detection-dataset-smap-msl`](https://www.kaggle.com/datasets/patrickfleith/nasa-anomaly-detection-dataset-smap-msl) (version `1`), mirroring `khundman/telemanom` (**Apache 2.0 License**, Caltech/JPL copyright). Original S3 URL (`https://s3-us-west-2.amazonaws.com/telemanom/data.zip`) returned `HTTP 403 Forbidden`.
+- **Arrays (`train/` and `test/`):** `82` `.npy` files each with exact filename parity; all `164` arrays are non-empty `2D` `float64` with `0` `NaN`/`+Inf`/`-Inf` values and matching train/test feature dimensions (`54` channels with `25` features; `28` channels with `55` features). Column `0` is continuous and columns `1..D-1` are `{0.0, 1.0}`; `14` channels have `std(train[:, 0]) == 0.0`.
+- **Labels (`labeled_anomalies.csv`):** Matches upstream `khundman/telemanom` byte-for-byte (`SHA256: 057ce2d6c8875982bf4e5404aefea14efdcbce413d80826d2b737c95b59b7539`). `82` rows (`55` `SMAP`, `27` `MSL`), `num_values == test_len` for `82/82` rows, `105` intervals all within `[0, test_len - 1]`. `class` uses unquoted bracketed tokens (`point`, `contextual`). Three channels (`P-1`, `E-12`, `P-11`) have unsorted (disjoint) intervals.
+- **Unresolved discrepancies:** `P-2` appears twice in `labeled_anomalies.csv` with conflicting overlapping intervals (`[[5350, 6575]]` vs `[[5300, 6420]]`); `T-10` (`55` features) exists in `train/` and `test/` with no row in `labeled_anomalies.csv`.
+- **Sampling cadence:** Unknown (no timestamps or cadence metadata in `.npy` or CSV files).
+- **Initial analysis subset (decided):** Use the `53` unambiguous `SMAP` channels (`25` features). Exclude `P-2` (duplicate CSV rows with conflicting anomaly intervals) and `T-10` (missing from `labeled_anomalies.csv`), while retaining the raw `.npy` files for both unmodified. Keep the `27` labeled `MSL` channels (`55` features) as a separate possible analysis group, not part of this initial subset. Preserve the caveats that `12` channels in the `53`-channel `SMAP` subset (`B-1`, `C-2`, `D-12`, `D-13`, `D-14`, `D-2`, `D-7`, `D-8`, `D-9`, `G-2`, `P-4`, `S-2`) have `std(train[:, 0]) == 0.0` and that `P-1`, `E-12`, and `P-11` have unsorted `anomaly_sequences`. See [reports/dataset_feasibility.md](reports/dataset_feasibility.md) for full details.
+- **Fallback status:** Not switching to ESA telemetry; SMAP/MSL is feasible.

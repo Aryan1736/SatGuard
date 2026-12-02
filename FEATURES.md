@@ -19,9 +19,10 @@
 
 ## Phase 0 — Dataset feasibility and project foundation
 
-- [ ] **Inspect the NASA SMAP/MSL telemetry dataset**
+- [x] **Inspect the NASA SMAP/MSL telemetry dataset**
   - Acceptance: document the source, available files, channel/sequence structure, labels or anomaly intervals, licensing/usage notes, and any access or format issues in `DATASET.md`.
   - Acceptance: produce a small feasibility report with dataset dimensions, missing/invalid values, label coverage, and a decision on the first usable subset.
+  - Status note (`2026-12-02`): Completed on `feat/dataset-feasibility`. All `82` train/test `.npy` arrays and `labeled_anomalies.csv` were inspected (`DATASET.md`, `reports/dataset_feasibility.md`), and the initial subset decision (`53` unambiguous `SMAP` channels, excluding `P-2` and `T-10` while keeping raw files unmodified; `27` labeled `MSL` channels kept as a separate possible group) was recorded. Dataset manifest, validation split, windowing/stride, and preprocessing decisions remain deferred.
 - [ ] **Establish reproducible project setup**
   - Acceptance: documented environment/setup commands work on the development machine.
   - Acceptance: dependencies are declared and a basic test command is available.
