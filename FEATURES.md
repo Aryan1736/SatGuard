@@ -72,9 +72,10 @@
 
 ## Phase 3 — Usable demonstration
 
-- [ ] **Batch scoring and anomaly-interval generation**
+- [x] **Batch scoring and anomaly-interval generation**
   - Acceptance: convert point/window scores into documented anomaly intervals using configurable threshold and grouping rules.
   - Acceptance: output includes timestamps/indices, score, threshold, and source channel/sequence where available.
+  - Status note (`2026-12-02`): Implemented on `feat/phase3-inference` in `src/satguard/inference/` (`artifacts.py`, `intervals.py`, `batch.py`, `__init__.py`) with tests in `tests/test_phase3_inference.py`. Loads `(run_dir, channel_id)` artifacts (`run_summary.json`, `scaler.json`, `threshold.json`, `model.pkl`) with cross-artifact consistency checks, uses the saved validation-selected threshold without overrides, maps overlapping windows to timestep scores via elementwise maximum, and groups inclusive `[start_idx, end_idx]` intervals with configurable `merge_gap_steps` (default `0`) and `min_interval_steps` (default `1`), optional timestamps, and per-feature evidence where supported (`None` for `E2`).
 - [ ] **Inference API (FastAPI)**
   - Acceptance: expose a documented health/status route and a scoring route with validated input/output schemas.
   - Acceptance: load a selected, versioned model artifact; return clear validation errors and avoid retraining during requests.
@@ -112,4 +113,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, and 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred) are complete. Phase 3 (batch scoring, FastAPI inference service, and Streamlit dashboard) is **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, and 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred) are complete. In Phase 3, **Batch scoring and anomaly-interval generation** is implemented on `feat/phase3-inference`; the FastAPI inference service and Streamlit dashboard are **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
