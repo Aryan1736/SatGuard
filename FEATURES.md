@@ -91,7 +91,8 @@
 
 - [ ] Compare additional robust/statistical baselines.
 - [ ] Add configuration-driven experiments and a compact results leaderboard.
-- [ ] Add model/threshold sensitivity analysis and ablation studies.
+- [x] **Add model/threshold sensitivity analysis and ablation studies.**
+  - Status note (`2026-12-03`): Completed on `feat/threshold-sensitivity-analysis` (`src/satguard/training/sensitivity.py`, `configs/threshold_sensitivity.yaml`, `tests/test_threshold_sensitivity.py`, `reports/threshold_sensitivity.md`). Evaluated `E1` and `E3` across validation-only `quantile` (`0.95`, `0.99`, `0.995`) and `mean_std` (`2.0`, `3.0`, `4.0`) on the `52` eligible SMAP channels using saved artifacts without retraining, including explicit analysis of `A-5`, `A-6`, `A-8`, and `A-9`.
 - [ ] Improve dashboard filtering, export, and visual comparison.
 - [ ] Add containerization or deployment after local setup and tests are stable.
 

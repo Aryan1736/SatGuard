@@ -114,6 +114,10 @@ Populate this table only after runs have been completed under the documented pro
 | Reconstruction autoencoder ablation (`E3-max`) | 0.155 | 0.270 | 0.197 | 0.310 FA events / 1k steps (182.412 FP steps / 1k) | 164.788 steps (mean) | 33 / 66 events (0.500 event recall; 0.240 event precision) | `reconstruction_autoencoder` (`time_agg=max`, matched to `E1`) on same `52/53` eligible SMAP channels; micro-pooled |
 | Optional 1D CNN forecaster | — | — | — | — | — | — | Not run |
 
+### Threshold & Scoring Sensitivity Sweep (`2026-12-03`)
+
+A validation-only sensitivity sweep (`configs/threshold_sensitivity.yaml`, `python -m satguard.training.sensitivity`) evaluated `E1` and `E3` across `quantile` (`0.95`, `0.99`, `0.995`) and `mean_std` (`std_multiplier` `2.0`, `3.0`, `4.0`) using saved artifacts without retraining. Across all settings, `mean_std_4.0` achieved the lowest false-alarm burden (`E1`: `FAR=0.186`, `0.422` FA events/1k, `F1=0.279`, `34/66` events; `E3`: `FAR=0.162`, `0.186` FA events/1k, `F1=0.249`, `31/66` events), while `E1` `quantile_0.95` reached `0.818` event recall (`54/66`) at `FAR=0.420`. See [reports/threshold_sensitivity.md](reports/threshold_sensitivity.md) for the full table and small-validation-tail (`A-5`, `A-6`, `A-8`, `A-9`) analysis.
+
 ## Recorded Experiment Runs (Phase 1)
 
 ### E1 — Statistical Baseline (`robust_zscore`, `2026-12-02`)
