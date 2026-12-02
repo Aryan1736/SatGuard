@@ -113,6 +113,9 @@ Populate this table only after runs have been completed under the documented pro
 | Reconstruction autoencoder (`E3`) | 0.170 | 0.326 | 0.223 | 0.338 FA events / 1k steps (197.108 FP steps / 1k) | 153.472 steps (mean) | 36 / 66 events (0.545 event recall; 0.215 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Reconstruction autoencoder ablation (`E3-max`) | 0.155 | 0.270 | 0.197 | 0.310 FA events / 1k steps (182.412 FP steps / 1k) | 164.788 steps (mean) | 33 / 66 events (0.500 event recall; 0.240 event precision) | `reconstruction_autoencoder` (`time_agg=max`, matched to `E1`) on same `52/53` eligible SMAP channels; micro-pooled |
 | Optional 1D CNN forecaster | — | — | — | — | — | — | Not run |
+| MSL statistical baseline (`E1-MSL`) | 0.128 | 0.535 | 0.206 | 0.950 FA events / 1k steps (385.445 FP steps / 1k) | 33.571 steps (mean) | 28 / 34 events (0.824 event recall; 0.337 event precision) | `robust_zscore` on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
+| MSL Isolation Forest (`E2-MSL`) | 0.125 | 0.417 | 0.192 | 1.060 FA events / 1k steps (308.000 FP steps / 1k) | 87.000 steps (mean) | 20 / 34 events (0.588 event recall; 0.238 event precision) | `isolation_forest` on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
+| MSL reconstruction AE (`E3-MSL`) | 0.151 | 0.634 | 0.244 | 0.551 FA events / 1k steps (374.472 FP steps / 1k) | 40.172 steps (mean) | 29 / 34 events (0.853 event recall; 0.412 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `26/27` eligible MSL channels (`T-9` excluded: `val_len=88 < 100`); micro-pooled |
 
 ### Threshold & Scoring Sensitivity Sweep (`2026-12-03`)
 
@@ -204,6 +207,16 @@ A validation-only sensitivity sweep (`configs/threshold_sensitivity.yaml`, `pyth
 | Metrics and aggregation | Micro: `P=0.155`, `R=0.270`, `F1=0.197`, `FAR=0.208`, `event_recall=0.500` (`33/66`), `event_precision=0.240`, `fa_events_per_1k=0.310`, `mean_delay=164.788`. Macro: `P=0.175`, `R=0.399`, `F1=0.147`, `FAR=0.202`, `event_recall=0.583`. |
 | Artifact/checkpoint location | `artifacts/runs/e3_reconstruction_autoencoder_max_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
 | Notes, limitations, deviations | Controlled ablation changing only `time_agg` from `mean` to `max` (matching `E1`). `21/52` channels had `0` detected events; `D-12` excluded identically. Under the `0.99` validation-quantile rule, `time_agg=max` amplified validation reconstruction spikes and produced a more conservative threshold than `E3` (`mean`), further reducing false-alarm events (`0.310` vs `0.338`) and raising event precision (`0.240` vs `0.215`), while lowering micro F1 (`0.197` vs `0.223`) and event recall (`33/66` vs `36/66`). Confirms `E1`'s recall/F1 advantage over `E3` is not solely due to `time_agg=max`. |
+
+- **Scope & deviations:** `E3-max` (`time_agg=max`) was run as a controlled ablation on SMAP; `E4` (1D CNN forecaster) remains unimplemented.
+
+## Recorded Experiment Runs (MSL Extension, `2026-12-03`)
+
+All `27` labeled MSL channels (`55` features) were accounted for under the shared SMAP protocol (`val_fraction=0.2`, `window_length=100`, `stride=10`, `overlap_any`, `quantile=0.99`, `seed=42`). `T-9` was excluded (`train_len=439` yields `val_len=88 < 100`), leaving `26` eligible MSL channels (`72,633` test timesteps, `34` ground-truth events). See [reports/msl_comparison.md](reports/msl_comparison.md) for per-channel results and SMAP comparison.
+
+- **`e1_robust_zscore_msl26` (`configs/msl_baseline.yaml`):** Micro `P=0.128`, `R=0.535`, `F1=0.206`, `FAR=0.431`, `event_recall=0.824` (`28/34`), `event_precision=0.337`, `fa_events_per_1k=0.950`, `mean_delay=33.571` (`3/26` zero-detection channels).
+- **`e2_isolation_forest_msl26` (`configs/msl_isolation_forest.yaml`):** Micro `P=0.125`, `R=0.417`, `F1=0.192`, `FAR=0.344`, `event_recall=0.588` (`20/34`), `event_precision=0.238`, `fa_events_per_1k=1.060`, `mean_delay=87.000` (`8/26` zero-detection channels).
+- **`e3_reconstruction_autoencoder_msl26` (`configs/msl_autoencoder.yaml`):** Micro `P=0.151`, `R=0.634`, `F1=0.244`, `FAR=0.419`, `event_recall=0.853` (`29/34`), `event_precision=0.412`, `fa_events_per_1k=0.551`, `mean_delay=40.172` (`3/26` zero-detection channels).
 
 ## Interpretation and reporting
 

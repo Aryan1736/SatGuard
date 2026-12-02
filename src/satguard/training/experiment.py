@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import pickle
 import platform
+import re
 from typing import Any
 
 import numpy as np
@@ -63,6 +64,7 @@ class ExperimentConfig:
     model_params: dict[str, Any] = field(default_factory=dict)
     dataset_name: str = "smap_msl"
     subset: str = "SMAP"
+    exclude_channels: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize configuration to a JSON-compatible dictionary."""
@@ -77,6 +79,7 @@ class ExperimentConfig:
             "model_params": dict(self.model_params),
             "dataset_name": self.dataset_name,
             "subset": self.subset,
+            "exclude_channels": list(self.exclude_channels),
         }
 
 
@@ -109,6 +112,7 @@ def load_experiment_config(config_path: str | Path) -> ExperimentConfig:
         model_params=dict(raw.get("model_params", {})),
         dataset_name=str(raw.get("dataset_name", "smap_msl")),
         subset=str(raw.get("subset", "SMAP")),
+        exclude_channels=tuple(str(c) for c in raw.get("exclude_channels", ())),
     )
 
 
@@ -198,12 +202,29 @@ def generate_synthetic_channels(
     return channels
 
 
+def _entry_spacecraft(entry: dict[str, Any]) -> str | None:
+    """Extract spacecraft identifier from a manifest channel entry."""
+    if "spacecraft" in entry and entry["spacecraft"]:
+        return str(entry["spacecraft"]).strip().upper()
+    notes = str(entry.get("notes", ""))
+    match = re.search(r"\bspacecraft=([A-Za-z0-9_-]+)", notes)
+    if match:
+        return match.group(1).upper()
+    return None
+
+
 def load_manifest_channels(
     dataset_root: str | Path,
     manifest_path: str | Path,
     channel_ids: list[str] | None = None,
+    subset: str | None = None,
+    exclude_channels: list[str] | tuple[str, ...] | None = None,
 ) -> tuple[list[ChannelRunInput], dict[str, Any]]:
-    """Load included channels from disk using a verified dataset manifest."""
+    """Load eligible channels from disk using a verified dataset manifest."""
+    subset_norm = subset.strip().upper() if subset is not None else None
+    if subset_norm not in (None, "SMAP", "MSL"):
+        raise ValueError(f"Unsupported subset {subset!r}. Expected 'SMAP' or 'MSL'.")
+
     root = Path(dataset_root)
     manifest_file = Path(manifest_path)
     manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -214,13 +235,31 @@ def load_manifest_channels(
             labels_by_channel[record.channel_id] = record.anomaly_sequences
 
     requested = set(channel_ids) if channel_ids is not None else None
+    excluded_set = set(exclude_channels or ())
+    excluded_loaded: list[str] = []
     channels: list[ChannelRunInput] = []
     for entry in manifest_data.get("channels", []):
-        if not entry.get("included", False):
-            continue
         cid = str(entry["channel_id"])
+        notes = str(entry.get("notes", ""))
+        spacecraft = _entry_spacecraft(entry)
+
+        if subset_norm in (None, "SMAP"):
+            if not entry.get("included", False):
+                continue
+        else:
+            if spacecraft != subset_norm:
+                continue
+            if "Excluded due to validation error" in notes:
+                continue
+            if cid not in labels_by_channel:
+                continue
+
         if requested is not None and cid not in requested:
             continue
+        if cid in excluded_set:
+            excluded_loaded.append(cid)
+            continue
+
         arrays = load_channel_arrays(root, cid)
         channels.append(
             ChannelRunInput(
@@ -228,16 +267,18 @@ def load_manifest_channels(
                 train=arrays.train,
                 test=arrays.test,
                 anomaly_intervals=labels_by_channel[cid],
-                spacecraft=str(entry.get("spacecraft", "SMAP")),
+                spacecraft=spacecraft or "UNKNOWN",
             )
         )
 
     if not channels:
-        raise ValueError("No included channels matched the manifest and channel filter.")
+        raise ValueError("No eligible channels matched the manifest, subset, and channel filter.")
 
     metadata = {
         "dataset_root": str(root),
         "manifest_path": str(manifest_file),
+        "subset": subset_norm or manifest_data.get("subset_policy", "included"),
+        "excluded_channels": excluded_loaded,
         "n_channels_loaded": len(channels),
         "channel_ids": [c.channel_id for c in channels],
     }
@@ -423,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
             dataset_root=args.dataset_root,
             manifest_path=args.manifest,
             channel_ids=args.channels,
+            subset=config.subset,
+            exclude_channels=config.exclude_channels,
         )
 
     summary = run_experiment(
