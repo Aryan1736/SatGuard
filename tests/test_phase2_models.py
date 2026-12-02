@@ -206,3 +206,51 @@ def test_autoencoder_end_to_end_synthetic_and_pickle_roundtrip(tmp_path: Path) -
     assert cli_summary["config"]["model_type"] == "reconstruction_autoencoder"
     assert cli_summary["software_versions"]["torch"] == torch.__version__
     assert cli_summary["aggregate_metrics"]["n_channels"] == 3
+
+
+def test_phase2_max_config_matches_e3_except_time_agg() -> None:
+    cfg_mean = load_experiment_config(Path("configs/phase2_autoencoder.yaml"))
+    cfg_max = load_experiment_config(Path("configs/phase2_autoencoder_max.yaml"))
+
+    assert cfg_max.model_type == cfg_mean.model_type == "reconstruction_autoencoder"
+    assert cfg_max.val_fraction == cfg_mean.val_fraction
+    assert cfg_max.window_length == cfg_mean.window_length
+    assert cfg_max.stride == cfg_mean.stride
+    assert cfg_max.label_rule == cfg_mean.label_rule
+    assert cfg_max.threshold == cfg_mean.threshold
+    assert cfg_max.seed == cfg_mean.seed
+    assert cfg_max.dataset_name == cfg_mean.dataset_name
+    assert cfg_max.subset == cfg_mean.subset
+
+    params_mean = dict(cfg_mean.model_params)
+    params_max = dict(cfg_max.model_params)
+    assert params_mean.pop("time_agg") == "mean"
+    assert params_max.pop("time_agg") == "max"
+    assert params_max == params_mean
+
+    detector = build_detector(cfg_max)
+    assert isinstance(detector, ReconstructionAutoencoder)
+    assert detector.get_config()["time_agg"] == "max"
+
+
+def test_autoencoder_time_agg_max_is_gte_mean_and_matches_spike() -> None:
+    train_windows = _make_synthetic_windows(n_windows=24, window_length=12, n_features=3, seed=7)
+    probe = _make_synthetic_windows(n_windows=4, window_length=12, n_features=3, seed=9)
+    probe[1, 0, 2] += 10.0
+
+    ae_mean = ReconstructionAutoencoder(
+        hidden_dim=8, latent_dim=4, epochs=5, batch_size=8, time_agg="mean", random_state=42
+    ).fit(train_windows)
+    ae_max = ReconstructionAutoencoder(
+        hidden_dim=8, latent_dim=4, epochs=5, batch_size=8, time_agg="max", random_state=42
+    ).fit(train_windows)
+
+    scores_mean = ae_mean.score_windows(probe)
+    scores_max = ae_max.score_windows(probe)
+
+    assert scores_mean.channel_scores is not None
+    assert scores_max.channel_scores is not None
+    assert np.all(scores_max.channel_scores >= scores_mean.channel_scores - 1e-12)
+    assert np.all(scores_max.window_scores >= scores_mean.window_scores - 1e-12)
+    assert scores_max.channel_scores[1, 2] > scores_mean.channel_scores[1, 2]
+
