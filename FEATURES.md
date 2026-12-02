@@ -81,10 +81,11 @@
   - Acceptance: load a selected, versioned model artifact; return clear validation errors and avoid retraining during requests.
   - Acceptance: add API tests for valid input, invalid input, and model-loading/scoring behavior.
   - Status note (`2026-12-02`): Implemented on `feat/phase3-api` in `src/satguard/api/` (`schemas.py`, `app.py`, `__init__.py`) with tests in `tests/test_phase3_api.py` and `fastapi`/`uvicorn` (plus `httpx` in `dev`) added to `pyproject.toml`. Exposes `GET /health` and `POST /score`, delegates all preprocessing, windowing, scoring, thresholding, and interval generation to `satguard.inference.score_channel_from_run` without retraining, resolves `(run_id, channel_id)` beneath configurable `runs_root` (default `artifacts/runs`, overridable via `SATGUARD_RUNS_ROOT` or `create_app(runs_root=...)`) with path-traversal protection (`400`), validates payloads/timestamps/extra fields (`422`), maps missing (`404`) and corrupt/inconsistent (`500`) artifacts, and logs inference timing and error events.
-- [ ] **Streamlit dashboard**
+- [x] **Streamlit dashboard**
   - Acceptance: allow selection of a dataset sequence/channel and display telemetry, anomaly scores, threshold, and detected intervals.
   - Acceptance: clearly distinguish ground-truth labels from model predictions and show the model/experiment version.
   - Acceptance: handle empty or unavailable data with a clear message.
+  - Status note (`2026-12-02`): Implemented on `feat/phase3-dashboard` in `app/dashboard.py` and `app/dashboard_helpers.py` with tests in `tests/test_phase3_dashboard.py` and `streamlit`/`plotly` added to `pyproject.toml`. Discovers valid runs under `SATGUARD_RUNS_ROOT` (default `artifacts/runs`) while skipping incomplete directories, loads dataset test telemetry or uploaded `.npy`/`.csv` files, runs in-process scoring via `satguard.inference.score_channel_from_run` without overriding the saved validation threshold, plots observed telemetry, timestep anomaly scores, threshold, and visually distinct model-detected vs. ground-truth intervals with Plotly, and displays per-interval channel-level evidence where supported.
 
 ## Optional enhancements — only after the core pipeline is reliable
 
@@ -114,4 +115,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, and 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred) are complete. In Phase 3, **Batch scoring and anomaly-interval generation** and **Inference API (FastAPI)** are implemented; the Streamlit dashboard is **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and **Streamlit dashboard**) are complete. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.

@@ -36,6 +36,16 @@ With the virtual environment activated:
 pytest
 ```
 
+### Run the Streamlit dashboard
+
+With the virtual environment activated and saved experiment runs under `artifacts/runs`:
+
+```bash
+streamlit run app/dashboard.py
+```
+
+Optional environment variables: `SATGUARD_RUNS_ROOT` (default `artifacts/runs`) and `SATGUARD_DATA_ROOT` (default `data/raw/smap_msl`).
+
 ## Documentation
 
 - [AGENTS.md](AGENTS.md) — AI development rules, scope boundaries, and research-integrity requirements
