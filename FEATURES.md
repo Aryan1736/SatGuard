@@ -58,9 +58,10 @@
 
 ## Phase 2 — Learned models and research comparison
 
-- [ ] **Compact reconstruction autoencoder**
+- [x] **Compact reconstruction autoencoder**
   - Acceptance: train on the designated normal training data (or the documented training protocol), score by reconstruction error, and evaluate using the common pipeline.
   - Acceptance: document architecture, training settings, threshold-selection method, and limitations.
+  - Status note (`2026-12-02`): Completed `ReconstructionAutoencoder` (`src/satguard/models/autoencoder.py`), `configs/phase2_autoencoder.yaml`, `build_detector()` integration in `src/satguard/training/experiment.py`, and full CPU evaluation on the `52` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`; `artifacts/runs/e3_reconstruction_autoencoder_smap52/`). Achieved micro `P=0.170`, `R=0.326`, `F1=0.223`, `event_recall=0.545` (`36/66`), `fa_events_per_1k=0.338` (`20/52` channels with `0` detected events); documented in `EXPERIMENTS.md`.
 - [ ] **Optional 1D CNN forecasting model**
   - Acceptance: implement only after the baselines and autoencoder run end-to-end.
   - Acceptance: forecasting-error scores use the same held-out evaluation and reporting conventions.
