@@ -76,10 +76,11 @@
   - Acceptance: convert point/window scores into documented anomaly intervals using configurable threshold and grouping rules.
   - Acceptance: output includes timestamps/indices, score, threshold, and source channel/sequence where available.
   - Status note (`2026-12-02`): Implemented on `feat/phase3-inference` in `src/satguard/inference/` (`artifacts.py`, `intervals.py`, `batch.py`, `__init__.py`) with tests in `tests/test_phase3_inference.py`. Loads `(run_dir, channel_id)` artifacts (`run_summary.json`, `scaler.json`, `threshold.json`, `model.pkl`) with cross-artifact consistency checks, uses the saved validation-selected threshold without overrides, maps overlapping windows to timestep scores via elementwise maximum, and groups inclusive `[start_idx, end_idx]` intervals with configurable `merge_gap_steps` (default `0`) and `min_interval_steps` (default `1`), optional timestamps, and per-feature evidence where supported (`None` for `E2`).
-- [ ] **Inference API (FastAPI)**
+- [x] **Inference API (FastAPI)**
   - Acceptance: expose a documented health/status route and a scoring route with validated input/output schemas.
   - Acceptance: load a selected, versioned model artifact; return clear validation errors and avoid retraining during requests.
   - Acceptance: add API tests for valid input, invalid input, and model-loading/scoring behavior.
+  - Status note (`2026-12-02`): Implemented on `feat/phase3-api` in `src/satguard/api/` (`schemas.py`, `app.py`, `__init__.py`) with tests in `tests/test_phase3_api.py` and `fastapi`/`uvicorn` (plus `httpx` in `dev`) added to `pyproject.toml`. Exposes `GET /health` and `POST /score`, delegates all preprocessing, windowing, scoring, thresholding, and interval generation to `satguard.inference.score_channel_from_run` without retraining, resolves `(run_id, channel_id)` beneath configurable `runs_root` (default `artifacts/runs`, overridable via `SATGUARD_RUNS_ROOT` or `create_app(runs_root=...)`) with path-traversal protection (`400`), validates payloads/timestamps/extra fields (`422`), maps missing (`404`) and corrupt/inconsistent (`500`) artifacts, and logs inference timing and error events.
 - [ ] **Streamlit dashboard**
   - Acceptance: allow selection of a dataset sequence/channel and display telemetry, anomaly scores, threshold, and detected intervals.
   - Acceptance: clearly distinguish ground-truth labels from model predictions and show the model/experiment version.
@@ -113,4 +114,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, and 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred) are complete. In Phase 3, **Batch scoring and anomaly-interval generation** is implemented on `feat/phase3-inference`; the FastAPI inference service and Streamlit dashboard are **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, and 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred) are complete. In Phase 3, **Batch scoring and anomaly-interval generation** and **Inference API (FastAPI)** are implemented; the Streamlit dashboard is **not started**. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
