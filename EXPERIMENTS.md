@@ -110,7 +110,8 @@ Populate this table only after runs have been completed under the documented pro
 |---|---:|---:|---:|---:|---:|---|---|
 | Statistical baseline (`E1`) | 0.194 | 0.436 | 0.269 | 0.801 FA events / 1k steps (223.980 FP steps / 1k) | 69.846 steps (mean) | 39 / 66 events (0.591 event recall; 0.172 event precision) | `robust_zscore` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
 | Isolation Forest (`E2`) | 0.180 | 0.403 | 0.249 | 0.655 FA events / 1k steps (226.858 FP steps / 1k) | 72.974 steps (mean) | 39 / 66 events (0.591 event recall; 0.159 event precision) | `isolation_forest` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
-| Reconstruction autoencoder (`E3`) | 0.170 | 0.326 | 0.223 | 0.338 FA events / 1k steps (197.108 FP steps / 1k) | 153.472 steps (mean) | 36 / 66 events (0.545 event recall; 0.215 event precision) | `reconstruction_autoencoder` on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
+| Reconstruction autoencoder (`E3`) | 0.170 | 0.326 | 0.223 | 0.338 FA events / 1k steps (197.108 FP steps / 1k) | 153.472 steps (mean) | 36 / 66 events (0.545 event recall; 0.215 event precision) | `reconstruction_autoencoder` (`time_agg=mean`) on `52/53` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`); micro-pooled |
+| Reconstruction autoencoder ablation (`E3-max`) | 0.155 | 0.270 | 0.197 | 0.310 FA events / 1k steps (182.412 FP steps / 1k) | 164.788 steps (mean) | 33 / 66 events (0.500 event recall; 0.240 event precision) | `reconstruction_autoencoder` (`time_agg=max`, matched to `E1`) on same `52/53` eligible SMAP channels; micro-pooled |
 | Optional 1D CNN forecaster | — | — | — | — | — | — | Not run |
 
 ## Recorded Experiment Runs (Phase 1)
@@ -180,6 +181,25 @@ Populate this table only after runs have been completed under the documented pro
 | Metrics and aggregation | Micro: `P=0.170`, `R=0.326`, `F1=0.223`, `FAR=0.225`, `event_recall=0.545` (`36/66`), `event_precision=0.215`, `fa_events_per_1k=0.338`, `mean_delay=153.472`. Macro: `P=0.154`, `R=0.451`, `F1=0.151`, `FAR=0.236`, `event_recall=0.615`. |
 | Artifact/checkpoint location | `artifacts/runs/e3_reconstruction_autoencoder_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
 | Notes, limitations, deviations | `20/52` channels had `0` detected events; `D-12` excluded due to short `train/` sequence under `val_fraction=0.2, window_length=100`. Compared with `E1` and `E2`, `E3` reduced false-alarm events per 1k steps (`0.338` vs `0.801`/`0.655`) and improved event precision (`0.215` vs `0.172`/`0.159`), at the cost of lower micro F1 (`0.223`), lower event recall (`36/66` vs `39/66`), and higher mean detection delay (`153.5` steps). |
+
+### E3-max — Controlled Aggregation-Matched Autoencoder Ablation (`reconstruction_autoencoder`, `2026-12-03`)
+
+| Field | Value |
+|---|---|
+| Experiment/run ID | `e3_reconstruction_autoencoder_max_smap52` |
+| Date | `2026-12-03` |
+| Dataset source/version | NASA SMAP/MSL (`patrickfleith/nasa-anomaly-detection-dataset-smap-msl` v1), manifest `data/processed/smap_msl_manifest.json` |
+| Channels and time range | Same `52` eligible `SMAP` channels (`419,699` total test timesteps; `66` ground-truth anomaly events; `D-12` excluded). |
+| Train/validation/test boundaries | Per-channel chronological split: first `80%` of `train/` for `train_fit`, final `20%` tail of `train/` for `val`; `test/` kept untouched. |
+| Preprocessing and scaler fit period | `TelemetryScaler` fitted on `train_fit` only; zero-variance features use effective std `1.0`. |
+| Window length / stride | `100` / `10` (`overlap_any` label rule; source indices preserved). |
+| Model and configuration | `configs/phase2_autoencoder_max.yaml` (`ReconstructionAutoencoder`, `_MLPAutoencoder` `2500 -> 32 -> 8 -> 32 -> 2500`, `MSELoss`, `Adam`, `epochs=20`, `batch_size=32`, `learning_rate=0.001`, `weight_decay=0.0`, `time_agg=max`, `channel_agg=mean`, `random_state=42`, CPU). |
+| Random seed | `42` |
+| Threshold-selection method | Unsupervised validation-only (`val_scores` `0.99` quantile; no test scores or labels used). |
+| Software/dependency versions | Python `3.13.5`, NumPy `2.5.5`, scikit-learn `1.9.1`, PyTorch `2.15.0+cpu` |
+| Metrics and aggregation | Micro: `P=0.155`, `R=0.270`, `F1=0.197`, `FAR=0.208`, `event_recall=0.500` (`33/66`), `event_precision=0.240`, `fa_events_per_1k=0.310`, `mean_delay=164.788`. Macro: `P=0.175`, `R=0.399`, `F1=0.147`, `FAR=0.202`, `event_recall=0.583`. |
+| Artifact/checkpoint location | `artifacts/runs/e3_reconstruction_autoencoder_max_smap52/` (Git-ignored; `run_summary.json` + per-channel `scaler.json`, `threshold.json`, `model.pkl`) |
+| Notes, limitations, deviations | Controlled ablation changing only `time_agg` from `mean` to `max` (matching `E1`). `21/52` channels had `0` detected events; `D-12` excluded identically. Under the `0.99` validation-quantile rule, `time_agg=max` amplified validation reconstruction spikes and produced a more conservative threshold than `E3` (`mean`), further reducing false-alarm events (`0.310` vs `0.338`) and raising event precision (`0.240` vs `0.215`), while lowering micro F1 (`0.197` vs `0.223`) and event recall (`33/66` vs `36/66`). Confirms `E1`'s recall/F1 advantage over `E3` is not solely due to `time_agg=max`. |
 
 ## Interpretation and reporting
 
