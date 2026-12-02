@@ -37,6 +37,7 @@ from satguard.models.baselines import (
     IsolationForestBaseline,
     RobustZScoreBaseline,
 )
+from satguard.models.forecasting import ForecastingCNN
 
 
 @dataclass(frozen=True)
@@ -144,9 +145,22 @@ def build_detector(config: ExperimentConfig) -> AnomalyDetector:
             channel_agg=str(params.get("channel_agg", "mean")),
             random_state=int(params.get("random_state", config.seed)),
         )
+    if config.model_type == "forecasting_cnn":
+        return ForecastingCNN(
+            horizon=int(params.get("horizon", 1)),
+            hidden_channels=int(params.get("hidden_channels", 32)),
+            kernel_size=int(params.get("kernel_size", 5)),
+            epochs=int(params.get("epochs", 20)),
+            batch_size=int(params.get("batch_size", 32)),
+            learning_rate=float(params.get("learning_rate", 1e-3)),
+            weight_decay=float(params.get("weight_decay", 0.0)),
+            time_agg=str(params.get("time_agg", "mean")),
+            channel_agg=str(params.get("channel_agg", "mean")),
+            random_state=int(params.get("random_state", config.seed)),
+        )
     raise ValueError(
         f"Unsupported model_type {config.model_type!r}. "
-        "Supported: ('robust_zscore', 'isolation_forest', 'reconstruction_autoencoder')."
+        "Supported: ('robust_zscore', 'isolation_forest', 'reconstruction_autoencoder', 'forecasting_cnn')."
     )
 
 

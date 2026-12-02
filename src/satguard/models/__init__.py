@@ -8,10 +8,12 @@ from satguard.models.baselines import (
     RobustZScoreBaseline,
     extract_window_summary_features,
 )
+from satguard.models.forecasting import ForecastingCNN
 
 __all__ = [
     "AnomalyDetector",
     "DetectorScores",
+    "ForecastingCNN",
     "IsolationForestBaseline",
     "ReconstructionAutoencoder",
     "RobustZScoreBaseline",

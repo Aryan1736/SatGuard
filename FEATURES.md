@@ -62,9 +62,10 @@
   - Acceptance: train on the designated normal training data (or the documented training protocol), score by reconstruction error, and evaluate using the common pipeline.
   - Acceptance: document architecture, training settings, threshold-selection method, and limitations.
   - Status note (`2026-12-02`): Completed `ReconstructionAutoencoder` (`src/satguard/models/autoencoder.py`), `configs/phase2_autoencoder.yaml`, `build_detector()` integration in `src/satguard/training/experiment.py`, and full CPU evaluation on the `52` eligible SMAP channels (`D-12` excluded: `val_len=63 < 100`; `artifacts/runs/e3_reconstruction_autoencoder_smap52/`). Achieved micro `P=0.170`, `R=0.326`, `F1=0.223`, `event_recall=0.545` (`36/66`), `fa_events_per_1k=0.338` (`20/52` channels with `0` detected events); documented in `EXPERIMENTS.md`.
-- [ ] **Optional 1D CNN forecasting model**
+- [x] **Optional 1D CNN forecasting model**
   - Acceptance: implement only after the baselines and autoencoder run end-to-end.
   - Acceptance: forecasting-error scores use the same held-out evaluation and reporting conventions.
+  - Status note (`2026-12-03`): Completed `ForecastingCNN` (`src/satguard/models/forecasting.py`), `configs/phase2_forecasting.yaml`, `configs/msl_forecasting.yaml`, `build_detector()` integration in `src/satguard/training/experiment.py`, unit/causality/round-trip tests in `tests/test_phase2_models.py`, and CPU evaluations on SMAP (`52/53` channels, `D-12` excluded: micro `F1=0.234`, `event_recall=0.652` [`43/66`], `fa_events_per_1k=0.898`) and MSL (`26/27` channels, `T-9` excluded: micro `F1=0.218`, `event_recall=0.706` [`24/34`], `fa_events_per_1k=1.501`, `mean_delay=27.917`).
 - [x] **Model comparison report**
   - Acceptance: compare models on the same split and metrics, including false-alarm behavior and relevant event/channel breakdowns.
   - Acceptance: describe trade-offs and uncertainty; do not claim superiority unsupported by the held-out results.
@@ -116,4 +117,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, 2 (`E3` and `reports/model_comparison.md`; optional `E4` deferred), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and **Streamlit dashboard**) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and **Streamlit dashboard**) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.

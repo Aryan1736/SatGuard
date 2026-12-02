@@ -1,0 +1,38 @@
+# SatGuard Phase 2 — E4 Compact Causal 1D CNN Forecasting Configuration
+dataset_name: smap_msl
+subset: SMAP
+# D-12 has train_len=312 -> val_len=63 < window_length=100 under val_fraction=0.2
+exclude_channels:
+  - D-12
+
+# Chronological validation tail carved from train/ (test/ stays untouched)
+val_fraction: 0.2
+
+# Experiment-level sliding window settings (matched to E1-E3)
+window_length: 100
+stride: 10
+label_rule: overlap_any
+
+# Unsupervised validation-only threshold selection
+threshold:
+  method: quantile
+  quantile: 0.99
+  target_far: 0.01
+  std_multiplier: 3.0
+
+# Reproducibility
+seed: 42
+
+# Detector: Compact causal 1D CNN forecaster
+model_type: forecasting_cnn
+model_params:
+  horizon: 1
+  hidden_channels: 32
+  kernel_size: 5
+  epochs: 20
+  batch_size: 32
+  learning_rate: 0.001
+  weight_decay: 0.0
+  time_agg: mean
+  channel_agg: mean
+  random_state: 42
