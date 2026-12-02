@@ -1,2 +1,20 @@
 # Local datasets (raw and processed)
 data/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Packaging and build artifacts
+*.egg-info/
+build/
+dist/
+
+# Test caches
+.pytest_cache/

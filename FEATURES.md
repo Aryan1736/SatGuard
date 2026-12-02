@@ -23,9 +23,10 @@
   - Acceptance: document the source, available files, channel/sequence structure, labels or anomaly intervals, licensing/usage notes, and any access or format issues in `DATASET.md`.
   - Acceptance: produce a small feasibility report with dataset dimensions, missing/invalid values, label coverage, and a decision on the first usable subset.
   - Status note (`2026-12-02`): Completed on `feat/dataset-feasibility`. All `82` train/test `.npy` arrays and `labeled_anomalies.csv` were inspected (`DATASET.md`, `reports/dataset_feasibility.md`), and the initial subset decision (`53` unambiguous `SMAP` channels, excluding `P-2` and `T-10` while keeping raw files unmodified; `27` labeled `MSL` channels kept as a separate possible group) was recorded. Dataset manifest, validation split, windowing/stride, and preprocessing decisions remain deferred.
-- [ ] **Establish reproducible project setup**
+- [x] **Establish reproducible project setup**
   - Acceptance: documented environment/setup commands work on the development machine.
   - Acceptance: dependencies are declared and a basic test command is available.
+  - Status note (`2026-12-02`): Completed on `feat/project-setup`. Added `pyproject.toml` with Phase 0–1 core dependencies (`numpy`, `pandas`, `scikit-learn`, `pyyaml`, and `pytest` under `dev`), `src/satguard/__init__.py`, `tests/test_smoke.py`, `.gitignore` rules, and `README.md` setup/test instructions; verified `.venv` creation, `pip install -e ".[dev]"`, and `pytest -v` (`2 passed`).
 - [ ] **Create data validation and loading utilities**
   - Acceptance: validate required columns/shapes, timestamps or ordering where present, and finite numeric values; report actionable errors rather than silently discarding data.
 
