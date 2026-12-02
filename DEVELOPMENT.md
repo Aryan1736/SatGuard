@@ -4,7 +4,7 @@
 
 This guide defines the day-to-day development workflow for SatGuard. SatGuard is a research-driven, laptop-feasible prototype for spacecraft telemetry anomaly detection—not a flight-ready monitoring system or a fault-diagnosis product.
 
-The repository is developed incrementally: one feature at a time, on a dedicated Git branch, with a focused Antigravity implementation prompt and a commit/push after the feature is reviewed and verified.
+The repository is developed incrementally: one reviewed feature-sized increment at a time, grouped on a dedicated milestone Git branch (e.g., `feat/phase1-mvp-pipeline`) with sequential commits per reviewed feature and a merge to `main` only after the full milestone is reviewed and approved.
 
 ## 2. Source-of-Truth Documents
 
@@ -25,14 +25,14 @@ If implementation details conflict with these documents, stop and resolve the co
 Use this sequence for each feature:
 
 1. **Choose one small feature.** Check `FEATURES.md` first to select the next feature, confirm its phase/dependencies, and review its acceptance criteria. Define its purpose, inputs, outputs, and avoid combining unrelated work.
-2. **Create a feature branch** from the current integration branch (normally `main`). Use a descriptive name such as `feat/data-manifest` or `fix/window-boundaries`.
+2. **Use a milestone branch.** Create one dedicated branch per meaningful milestone (such as `feat/phase1-mvp-pipeline`) from the current integration branch (`main`), rather than creating a separate branch for every small feature. Implement related milestone features sequentially on that branch.
 3. **Inspect the current repository.** Check existing code, configuration, tests, and Git status before editing, as well as `DATASET.md` or `EXPERIMENTS.md` when the feature touches data, models, or evaluation. Preserve working changes and do not overwrite unrelated work.
 4. **Prepare the implementation prompt.** Give Antigravity the feature goal, relevant file paths, constraints from the project documents, acceptance criteria, and required tests. Ask it to implement only that feature.
 5. **Review the diff.** Confirm the changes match the request, are limited in scope, and do not introduce unapproved dependencies, data, credentials, or unrelated refactors.
 6. **Run appropriate checks.** Execute the focused tests and relevant project checks. Review failures rather than ignoring or masking them.
 7. **Inspect the result manually.** Check outputs, edge cases, data leakage risks, and whether documentation/configuration needs updating.
-8. **Commit the completed feature** with a clear, specific message.
-9. **Push the feature branch** and integrate it using the repository's chosen GitHub workflow. Do not commit directly to `main` unless explicitly decided.
+8. **Commit the completed feature** with a clear, specific message on the milestone branch.
+9. **Push the milestone branch** during development as features are reviewed. Merge into `main` only after the complete milestone is reviewed and approved; do not commit directly to `main`.
 10. **Record the outcome.** Update feature status in `FEATURES.md` (marking `[x]` only after all acceptance criteria and checks are met, or `[~]`/`[!]` as appropriate). When applicable, update dataset verification status and decisions in `DATASET.md`, and record experiment configurations, metrics, and outcomes in `EXPERIMENTS.md`. Note what changed, checks run, and any known limitation before starting the next feature.
 
 Do not begin the next feature while the current feature has unresolved failures or unclear behavior.
@@ -130,7 +130,7 @@ A feature is complete when:
 - data leakage and reproducibility implications have been considered;
 - configuration and documentation are updated where needed (including `FEATURES.md` status, and `DATASET.md` or `EXPERIMENTS.md` when applicable);
 - the diff has been reviewed;
-- it is committed and pushed on its feature branch;
+- it is committed and pushed on its milestone branch;
 - the completion summary states changes, verification, and known limitations.
 
 ## 11. Initial Development Order

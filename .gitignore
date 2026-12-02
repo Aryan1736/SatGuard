@@ -1,6 +1,9 @@
 # Local datasets (raw and processed)
 /data/
 
+# Generated model artifacts and experiment runs
+/artifacts/
+
 # Python bytecode and caches
 __pycache__/
 *.py[cod]
