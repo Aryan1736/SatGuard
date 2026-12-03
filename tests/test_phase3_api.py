@@ -11,7 +11,13 @@ import numpy as np
 import pytest
 
 from satguard import __version__
-from satguard.api import SATGUARD_RUNS_ROOT_ENV, create_app
+from satguard.api import (
+    SATGUARD_CORS_ORIGINS_ENV,
+    SATGUARD_DATA_ROOT_ENV,
+    SATGUARD_MANIFEST_PATH_ENV,
+    SATGUARD_RUNS_ROOT_ENV,
+    create_app,
+)
 from satguard.evaluation.threshold import ThresholdConfig
 from satguard.inference import score_channel_from_run
 from satguard.training.experiment import (
@@ -394,3 +400,268 @@ def test_score_and_health_reject_symlink_escapes(tmp_path: Path) -> None:
         },
     )
     assert artifacts_escape_resp.status_code == 400
+
+
+def _create_mini_dataset(tmp_path: Path) -> tuple[Path, Path]:
+    """Create a small manifest-backed SMAP/MSL-like dataset fixture."""
+    data_root = tmp_path / "data_raw"
+    test_dir = data_root / "test"
+    test_dir.mkdir(parents=True, exist_ok=True)
+
+    a1_test = np.arange(50, dtype=np.float64).reshape(10, 5)
+    p2_test = np.ones((8, 5), dtype=np.float64)
+    t10_test = np.zeros((6, 5), dtype=np.float64)
+    np.save(test_dir / "A-1.npy", a1_test)
+    np.save(test_dir / "P-2.npy", p2_test)
+    np.save(test_dir / "T-10.npy", t10_test)
+
+    labels_csv = "\n".join(
+        [
+            "chan_id,spacecraft,anomaly_sequences,class,num_values",
+            'A-1,SMAP,"[[2, 5]]",[point],10',
+            'P-2,SMAP,"[[1, 3]]",[contextual],8',
+            'P-2,SMAP,"[[2, 4]]",[contextual],8',
+        ]
+    )
+    (data_root / "labeled_anomalies.csv").write_text(labels_csv + "\n", encoding="utf-8")
+
+    manifest = {
+        "manifest_version": "1.0",
+        "dataset_dir": "data/raw/smap_msl",
+        "labels_file": "labeled_anomalies.csv",
+        "subset_policy": "smap_53",
+        "total_channels": 3,
+        "included_channels": 1,
+        "excluded_channels": 2,
+        "channels": [
+            {
+                "channel_id": "A-1",
+                "source_files": ["train/A-1.npy", "test/A-1.npy"],
+                "sample_count": 20,
+                "label_format": "interval_indices [start, end] with class tags",
+                "included": True,
+                "notes": "spacecraft=SMAP; train_samples=10, test_samples=10, features=5",
+            },
+            {
+                "channel_id": "P-2",
+                "source_files": ["train/P-2.npy", "test/P-2.npy"],
+                "sample_count": 16,
+                "label_format": "interval_indices [start, end] with class tags",
+                "included": False,
+                "notes": "spacecraft=SMAP; conflicting_duplicate_label_rows",
+            },
+            {
+                "channel_id": "T-10",
+                "source_files": ["train/T-10.npy", "test/T-10.npy"],
+                "sample_count": 12,
+                "label_format": "none",
+                "included": False,
+                "notes": "spacecraft=MSL; missing_label_row",
+            },
+        ],
+    }
+    manifest_path = tmp_path / "smap_msl_manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    return data_root, manifest_path
+
+
+def test_cors_allows_default_vite_origin_and_respects_env_config(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs_root = tmp_path / "runs"
+    _create_synthetic_run(runs_root, run_id="synth_run")
+
+    default_client = TestClient(create_app(runs_root=runs_root))
+    preflight = default_client.options(
+        "/score",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert preflight.headers.get("access-control-allow-credentials") != "true"
+
+    disallowed = default_client.get(
+        "/health",
+        headers={"Origin": "https://untrusted.example.com"},
+    )
+    assert disallowed.status_code == 200
+    assert "access-control-allow-origin" not in disallowed.headers
+
+    monkeypatch.setenv(
+        SATGUARD_CORS_ORIGINS_ENV,
+        "http://localhost:3000, http://127.0.0.1:4173",
+    )
+    custom_client = TestClient(create_app(runs_root=runs_root))
+    allowed_custom = custom_client.get(
+        "/health",
+        headers={"Origin": "http://127.0.0.1:4173"},
+    )
+    assert allowed_custom.status_code == 200
+    assert allowed_custom.headers.get("access-control-allow-origin") == "http://127.0.0.1:4173"
+    assert allowed_custom.headers.get("access-control-allow-credentials") != "true"
+
+    rejected_vite = custom_client.get(
+        "/health",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert "access-control-allow-origin" not in rejected_vite.headers
+
+
+def test_get_run_metadata_returns_frontend_fields_and_handles_errors(
+    tmp_path: Path,
+) -> None:
+    runs_root = tmp_path / "runs"
+    run_dir, channels = _create_synthetic_run(
+        runs_root,
+        run_id="synth_run",
+        model_type="robust_zscore",
+        window_length=40,
+        stride=10,
+    )
+    client = TestClient(create_app(runs_root=runs_root))
+
+    resp = client.get("/runs/synth_run")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["run_id"] == "synth_run"
+    assert body["model_type"] == "robust_zscore"
+    assert body["channel_ids"] == [channels[0].channel_id]
+    assert body["n_features"] == 5
+    assert body["channel_feature_counts"] == {channels[0].channel_id: 5}
+    assert body["window_config"] == {
+        "window_length": 40,
+        "stride": 10,
+        "label_rule": "overlap_any",
+    }
+    assert body["dataset"]["n_channels"] == 1
+    assert "dataset_root" not in body["dataset"]
+    assert "manifest_path" not in body["dataset"]
+    assert body["evaluation_summary"] is not None
+    assert "micro" in body["evaluation_summary"]
+
+    # Missing run -> 404 without path leakage
+    missing_resp = client.get("/runs/does_not_exist")
+    assert missing_resp.status_code == 404
+    assert str(tmp_path) not in missing_resp.json()["detail"]
+
+    # Unsafe run_id -> 400
+    bad_resp = client.get("/runs/a%5Cb")
+    assert bad_resp.status_code == 400
+
+    # Corrupt run_summary.json -> 500
+    (run_dir / "run_summary.json").write_text("{not-json", encoding="utf-8")
+    corrupt_resp = client.get("/runs/synth_run")
+    assert corrupt_resp.status_code == 500
+
+
+def test_dataset_routes_browse_manifest_telemetry_and_ground_truth(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs_root = tmp_path / "runs"
+    data_root, manifest_path = _create_mini_dataset(tmp_path)
+
+    monkeypatch.setenv(SATGUARD_DATA_ROOT_ENV, str(data_root))
+    monkeypatch.setenv(SATGUARD_MANIFEST_PATH_ENV, str(manifest_path))
+    client = TestClient(create_app(runs_root=runs_root))
+
+    # List all channels
+    channels_resp = client.get("/datasets/smap-msl/channels")
+    assert channels_resp.status_code == 200
+    channels_body = channels_resp.json()
+    assert channels_body["dataset"] == "smap_msl"
+    assert channels_body["subset_policy"] == "smap_53"
+    assert channels_body["total_channels"] == 3
+    by_id = {item["channel_id"]: item for item in channels_body["channels"]}
+    assert by_id["A-1"]["has_test_data"] is True
+    assert by_id["A-1"]["has_ground_truth"] is True
+    assert by_id["P-2"]["has_ground_truth"] is False
+    assert by_id["T-10"]["has_ground_truth"] is False
+
+    # Filter included_only=true
+    inc_resp = client.get("/datasets/smap-msl/channels?included_only=true")
+    assert inc_resp.status_code == 200
+    assert [c["channel_id"] for c in inc_resp.json()["channels"]] == ["A-1"]
+
+    # Fetch test telemetry for A-1
+    tel_resp = client.get("/datasets/smap-msl/channels/A-1/telemetry")
+    assert tel_resp.status_code == 200
+    tel_body = tel_resp.json()
+    assert tel_body["channel_id"] == "A-1"
+    assert tel_body["spacecraft"] == "SMAP"
+    assert tel_body["split"] == "test"
+    assert tel_body["n_timesteps"] == 10
+    assert tel_body["n_features"] == 5
+    assert len(tel_body["telemetry"]) == 10
+
+    # Fetch ground truth for A-1
+    gt_resp = client.get("/datasets/smap-msl/channels/A-1/ground-truth")
+    assert gt_resp.status_code == 200
+    gt_body = gt_resp.json()
+    assert gt_body["available"] is True
+    assert gt_body["num_values"] == 10
+    assert gt_body["intervals"] == [
+        {"start_idx": 2, "end_idx": 5, "anomaly_class": "point"}
+    ]
+
+    # Ambiguous duplicate labels (P-2) and missing labels (T-10) are safely hidden
+    p2_gt = client.get("/datasets/smap-msl/channels/P-2/ground-truth")
+    assert p2_gt.status_code == 200
+    assert p2_gt.json()["available"] is False
+    assert p2_gt.json()["intervals"] == []
+    assert "ambiguous" in p2_gt.json()["reason"].lower()
+
+    t10_gt = client.get("/datasets/smap-msl/channels/T-10/ground-truth")
+    assert t10_gt.status_code == 200
+    assert t10_gt.json()["available"] is False
+    assert t10_gt.json()["intervals"] == []
+
+    # Unknown channel -> 404
+    assert client.get("/datasets/smap-msl/channels/NOPE-1/telemetry").status_code == 404
+    assert client.get("/datasets/smap-msl/channels/NOPE-1/ground-truth").status_code == 404
+
+    # Unsafe channel_id -> 400
+    assert client.get("/datasets/smap-msl/channels/a%5Cb/telemetry").status_code == 400
+    assert client.get("/datasets/smap-msl/channels/..%20/ground-truth").status_code == 400
+
+
+def test_dataset_routes_reject_symlink_escape_and_missing_manifest(
+    tmp_path: Path,
+) -> None:
+    runs_root = tmp_path / "runs"
+    data_root, manifest_path = _create_mini_dataset(tmp_path)
+
+    # Missing manifest -> 503
+    missing_client = TestClient(
+        create_app(
+            runs_root=runs_root,
+            data_root=data_root,
+            manifest_path=tmp_path / "missing_manifest.json",
+        )
+    )
+    assert missing_client.get("/datasets/smap-msl/channels").status_code == 503
+
+    # Symlink escape in test/A-1.npy -> 400
+    outside_npy = tmp_path / "outside.npy"
+    np.save(outside_npy, np.ones((4, 5), dtype=np.float64))
+    a1_path = data_root / "test" / "A-1.npy"
+    a1_path.unlink()
+    try:
+        a1_path.symlink_to(outside_npy)
+    except OSError as exc:
+        pytest.skip(f"Symlink creation not supported in this environment: {exc}")
+
+    client = TestClient(
+        create_app(
+            runs_root=runs_root,
+            data_root=data_root,
+            manifest_path=manifest_path,
+        )
+    )
+    escape_resp = client.get("/datasets/smap-msl/channels/A-1/telemetry")
+    assert escape_resp.status_code == 400
