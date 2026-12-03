@@ -17,7 +17,52 @@ describe("App foundation", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders loading state and then connected health details", async () => {
+  it("renders landing page at / with CTAs and research disclaimer", async () => {
+    mockFetchJson({
+      status: "ok",
+      service: "satguard-inference-api",
+      version: "0.1.0",
+      runs_root: "artifacts/runs",
+      runs_root_exists: true,
+      available_runs: [],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        name: /detecting unusual behavior in spacecraft telemetry/i,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /enter mission control/i })
+    ).toHaveAttribute("href", "/overview");
+    expect(
+      screen.queryByRole("link", { name: /explore experiments/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /^experiments$/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText(/not flight-qualified/i).length
+    ).toBeGreaterThan(0);
+
+    const menuBtn = screen.getByLabelText(/open navigation menu/i);
+    expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(menuBtn);
+    expect(menuBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("navigation", { name: /mobile landing navigation/i })
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("renders loading state and then connected health details on /overview", async () => {
     mockFetchJson({
       status: "ok",
       service: "satguard-inference-api",
@@ -28,7 +73,7 @@ describe("App foundation", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/overview"]}>
         <App />
       </MemoryRouter>
     );
@@ -37,8 +82,8 @@ describe("App foundation", () => {
       screen.getByText(/checking backend availability/i)
     ).toBeInTheDocument();
 
-    expect(await screen.findByText("API: Connected")).toBeInTheDocument();
-    expect(screen.getByText("satguard-inference-api")).toBeInTheDocument();
+    expect(await screen.findByText("satguard-inference-api")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getAllByText("e1_robust_zscore").length).toBeGreaterThan(0);
     expect(screen.getAllByText("e3_autoencoder").length).toBeGreaterThan(0);
 
@@ -67,20 +112,19 @@ describe("App foundation", () => {
       );
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/overview"]}>
         <App />
       </MemoryRouter>
     );
 
     expect(await screen.findByText("Backend unavailable")).toBeInTheDocument();
-    expect(screen.getByText("API: Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Refresh API status" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
 
     await waitFor(() => {
-      expect(
-        screen.getByText("API: Connected (No Runs Root)")
-      ).toBeInTheDocument();
+      expect(screen.getByText("Connected")).toBeInTheDocument();
+      expect(screen.getByText("Missing")).toBeInTheDocument();
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });

@@ -185,7 +185,7 @@ export function ScoreTimelineChart({
             <text
               x={8}
               y={PAD_TOP + 10}
-              fill="#9aa7b8"
+              fill="#8a8a96"
               fontSize="10"
               fontFamily="monospace"
             >
@@ -194,7 +194,7 @@ export function ScoreTimelineChart({
             <text
               x={8}
               y={TELEMETRY_HEIGHT - PAD_BOTTOM}
-              fill="#9aa7b8"
+              fill="#8a8a96"
               fontSize="10"
               fontFamily="monospace"
             >
@@ -202,7 +202,7 @@ export function ScoreTimelineChart({
             </text>
             <polyline
               fill="none"
-              stroke="#8b949e"
+              stroke="#a1a1aa"
               strokeWidth="1.2"
               points={telemetryPlot.points}
             />
@@ -232,8 +232,8 @@ export function ScoreTimelineChart({
                 y={PAD_TOP}
                 width={w}
                 height={scorePlotHeight}
-                fill="rgba(248, 81, 73, 0.22)"
-                stroke="rgba(248, 81, 73, 0.5)"
+                fill="rgba(242, 92, 56, 0.22)"
+                stroke="rgba(242, 92, 56, 0.72)"
                 strokeWidth="0.8"
               />
             );
@@ -252,8 +252,8 @@ export function ScoreTimelineChart({
                     y={SCORE_HEIGHT - PAD_BOTTOM + 4}
                     width={w}
                     height={10}
-                    fill="rgba(88, 166, 255, 0.35)"
-                    stroke="#58a6ff"
+                    fill="rgba(56, 189, 248, 0.28)"
+                    stroke="#38bdf8"
                     strokeWidth="1"
                   />
                 );
@@ -266,7 +266,7 @@ export function ScoreTimelineChart({
             y1={thresholdY}
             x2={PAD_LEFT + plotWidth}
             y2={thresholdY}
-            stroke="#d29922"
+            stroke="#f59e0b"
             strokeWidth="1.5"
             strokeDasharray="5 4"
           />
@@ -274,7 +274,7 @@ export function ScoreTimelineChart({
           {/* Score polyline */}
           <polyline
             fill="none"
-            stroke="#e6edf3"
+            stroke="#f4f4f6"
             strokeWidth="1.3"
             points={scorePoints}
           />
@@ -283,7 +283,7 @@ export function ScoreTimelineChart({
           <text
             x={8}
             y={PAD_TOP + 10}
-            fill="#9aa7b8"
+            fill="#8a8a96"
             fontSize="10"
             fontFamily="monospace"
           >
@@ -292,7 +292,7 @@ export function ScoreTimelineChart({
           <text
             x={8}
             y={PAD_TOP + scorePlotHeight}
-            fill="#9aa7b8"
+            fill="#8a8a96"
             fontSize="10"
             fontFamily="monospace"
           >
@@ -301,7 +301,7 @@ export function ScoreTimelineChart({
           <text
             x={PAD_LEFT}
             y={SCORE_HEIGHT - 4}
-            fill="#707d8e"
+            fill="#8a8a96"
             fontSize="10"
             fontFamily="monospace"
           >
@@ -310,7 +310,7 @@ export function ScoreTimelineChart({
           <text
             x={PAD_LEFT + plotWidth - 36}
             y={SCORE_HEIGHT - 4}
-            fill="#707d8e"
+            fill="#8a8a96"
             fontSize="10"
             fontFamily="monospace"
           >

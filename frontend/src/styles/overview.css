@@ -1,0 +1,283 @@
+/* SatGuard /overview — Unified with Landing Page & DESIGN.md */
+
+.ts-overview-main {
+  padding: 40px 0 64px;
+}
+
+.ov-page-header {
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--sg-border-subtle);
+  margin-bottom: 28px;
+}
+
+.ov-page-header-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.ov-page-title {
+  margin: 0 0 8px;
+  font-family: "Space Grotesk", var(--font-sans);
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--sg-secondary);
+}
+
+.ov-page-description {
+  margin: 0;
+  max-width: 58ch;
+  font-size: 15px;
+  line-height: 1.58;
+  color: var(--sg-text-secondary);
+}
+
+.ov-header-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.ov-checked-note {
+  font-size: 12px;
+  color: var(--sg-text-muted);
+}
+
+.ov-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* 4-Column Hairline KPI Strip */
+.ov-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--sg-border-subtle);
+  border-left: 1px solid var(--sg-border-subtle);
+  margin-bottom: 24px;
+}
+
+.ov-summary-cell {
+  background-color: rgba(11, 11, 14, 0.86);
+  border-right: 1px solid var(--sg-border-subtle);
+  border-bottom: 1px solid var(--sg-border-subtle);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ov-kv-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sg-text-muted);
+}
+
+.ov-summary-value {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--sg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-summary-meta {
+  font-size: 12.5px;
+  color: var(--sg-text-secondary);
+}
+
+/* Cards & Controls inside .ts-overview-main */
+.ov-panels-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.ov-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ts-overview-main .card {
+  background-color: rgba(11, 11, 14, 0.88);
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  padding: 22px 24px;
+}
+
+.ts-overview-main .card-title {
+  font-family: "Space Grotesk", var(--font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .card-subtitle {
+  font-size: 13.5px;
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .btn {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 7px 14px;
+}
+
+.ts-overview-main .btn:hover:not(:disabled) {
+  background-color: var(--sg-surface-hover);
+  border-color: var(--sg-border-strong);
+}
+
+.ts-overview-main .btn:focus-visible,
+.ts-overview-main .filter-input:focus-visible,
+.ts-overview-main .run-chip-link:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
+}
+
+.ts-overview-main .filter-input {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-secondary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 7px 12px;
+}
+
+.ts-overview-main .filter-input::placeholder {
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .run-chip-link {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-secondary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 7px 12px;
+}
+
+.ts-overview-main .run-chip-link:hover {
+  border-color: var(--sg-primary);
+  background-color: var(--sg-surface-hover);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.ts-overview-main .kv-grid {
+  gap: 0;
+  border-top: 1px solid var(--sg-border-subtle);
+  border-left: 1px solid var(--sg-border-subtle);
+}
+
+.ts-overview-main .kv-item {
+  border: none;
+  border-right: 1px solid var(--sg-border-subtle);
+  border-bottom: 1px solid var(--sg-border-subtle);
+  border-radius: 0;
+  background-color: var(--sg-surface);
+  padding: 12px 14px;
+}
+
+.ts-overview-main .kv-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .kv-value {
+  color: var(--sg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-overview-main .alert {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+}
+
+.ts-overview-main .alert--warn {
+  border-color: rgba(245, 158, 11, 0.4);
+  background-color: #261c0a;
+}
+
+.ts-overview-main .alert--error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background-color: #2a1012;
+}
+
+.ts-overview-main .contract-row {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-subtle);
+  background-color: var(--sg-surface-elevated);
+  padding: 10px 12px;
+}
+
+.ts-overview-main .contract-endpoint {
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .status-pill {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface);
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .status-pill--ok {
+  color: var(--sg-ok);
+  background-color: #0d2414;
+  border-color: rgba(63, 185, 80, 0.35);
+}
+
+.ts-overview-main .muted-note {
+  color: var(--sg-text-secondary);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1023px) {
+  .ov-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ov-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ov-header-meta {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 639px) {
+  .ts-overview-main {
+    padding: 28px 0 44px;
+  }
+
+  .ov-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ts-overview-main .card {
+    padding: 18px 16px;
+  }
+}

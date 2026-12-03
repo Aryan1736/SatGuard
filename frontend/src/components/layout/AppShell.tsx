@@ -9,7 +9,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Overview" },
+  { to: "/overview", label: "Overview" },
   { to: "/runs", label: "Experiment Runs" },
   { to: "/telemetry", label: "Telemetry & Scoring" },
 ];

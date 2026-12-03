@@ -2,8 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, apiClient } from "../api/client";
 import type { RunMetadataResponse } from "../api/types";
+import { LandingNavbar } from "../components/landing/LandingNavbar";
+import { SiteFooter } from "../components/landing/SiteFooter";
+import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { EvaluationSummaryCard } from "../components/runs/EvaluationSummaryCard";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
+import "../styles/landing.css";
+import "../styles/overview.css";
+import "../styles/runs.css";
 
 interface RunsPageProps {
   health: HealthStatusState & {
@@ -106,29 +112,45 @@ export function RunsPage({ health }: RunsPageProps) {
   }, [runState, channelFilter]);
 
   return (
-    <>
-      <header className="page-header">
-        <div className="page-header-row">
-          <div>
-            <h1 className="page-title">Experiment Runs</h1>
-            <p className="page-description">
-              Inspect saved experiment run configurations, window/threshold
-              settings, and evaluation summaries from{" "}
-              <code className="mono">GET /runs/&#123;run_id&#125;</code>.
-            </p>
-          </div>
-          {activeRunId ? (
-            <Link
-              to={`/telemetry?run=${encodeURIComponent(activeRunId)}`}
-              className="btn btn--primary"
-            >
-              Score Telemetry with Run
-            </Link>
-          ) : null}
-        </div>
-      </header>
+    <div className="ts-landing-root">
+      <StarfieldCanvas />
+      <div className="ts-landing-content">
+        <LandingNavbar mode="workspace" />
 
-      <section className="card" aria-labelledby="run-selector-heading">
+        <main className="ts-overview-main">
+          <div className="ts-container">
+            <header className="ov-page-header">
+              <div className="ov-page-header-row">
+                <div>
+                  <p className="ts-kicker">CONSOLE · EXPERIMENT ARTIFACTS</p>
+                  <h1 className="ov-page-title">Experiment Runs</h1>
+                  <p className="ov-page-description">
+                    Inspect saved experiment run configurations,
+                    window/threshold settings, and evaluation summaries from{" "}
+                    <code className="mono">GET /runs/&#123;run_id&#125;</code>.
+                  </p>
+                </div>
+                {activeRunId ? (
+                  <Link
+                    to={`/telemetry?run=${encodeURIComponent(activeRunId)}`}
+                    className="ts-split-btn ts-split-btn--accent"
+                  >
+                    <span className="ts-split-label">
+                      Score Telemetry with Run
+                    </span>
+                    <span
+                      className="ts-split-arrow ts-split-arrow--dark"
+                      aria-hidden="true"
+                    >
+                      →
+                    </span>
+                  </Link>
+                ) : null}
+              </div>
+            </header>
+
+            <div className="runs-stack">
+              <section className="card" aria-labelledby="run-selector-heading">
         <div className="card-header">
           <div>
             <h2 id="run-selector-heading" className="card-title">
@@ -272,7 +294,7 @@ export function RunsPage({ health }: RunsPageProps) {
             </div>
           </section>
 
-          <div className="grid-two">
+          <div className="ov-bottom-grid">
             <section className="card">
               <h2 className="card-title">Window Configuration</h2>
               <div className="kv-grid">
@@ -366,9 +388,15 @@ export function RunsPage({ health }: RunsPageProps) {
                 })}
               </ul>
             )}
-          </section>
-        </>
-      ) : null}
-    </>
+            </section>
+          </>
+        ) : null}
+            </div>
+          </div>
+        </main>
+
+        <SiteFooter />
+      </div>
+    </div>
   );
 }
