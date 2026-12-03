@@ -121,7 +121,7 @@ The API should validate malformed input, return clear errors, and log relevant i
 
 ### 3.8 Dashboard
 
-The Streamlit dashboard is a presentation and exploration layer, not a separate source of model logic. It should show:
+The Streamlit dashboard (`app/`) is a presentation and exploration layer, not a separate source of model logic. It should show:
 
 1. observed telemetry;
 2. detected anomaly intervals;
@@ -130,6 +130,8 @@ The Streamlit dashboard is a presentation and exploration layer, not a separate 
 5. ground-truth labels separately from model detections.
 
 False positives and missed events should be inspectable. Any synthetic or illustrative data must be clearly labeled.
+
+An optional React + Vite + TypeScript frontend (`frontend/`) is also implemented as a browser-based client over the FastAPI inference API (`GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. It provides a responsive app shell, centralized typed API client, live `/health` status (`/`), run metadata inspection (`/runs`), and held-out channel telemetry scoring with visually separated model detections and reference ground-truth intervals (`/telemetry`).
 
 ## 4. Proposed Repository Layout
 
@@ -165,6 +167,7 @@ satguard/
 │       ├── inference/
 │       └── api/
 ├── app/                     # Streamlit dashboard
+├── frontend/                # React + Vite + TypeScript frontend (foundation)
 ├── tests/
 ├── notebooks/                # exploration only
 ├── reports/

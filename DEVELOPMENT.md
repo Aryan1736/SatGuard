@@ -82,6 +82,12 @@ Once the repository has its environment and scripts configured, use the correspo
 - running data inspection or pipeline scripts;
 - launching the API and dashboard locally.
 
+For the React frontend under `frontend/`, use:
+
+- `npm install` to install Node dependencies;
+- `npm run dev` to start the Vite dev server (proxies `/api/*` to `http://localhost:8000` by default; `SATGUARD_CORS_ORIGINS` also allows `http://localhost:5173` directly);
+- `npm run typecheck` (`tsc -b --noEmit`), `npm test` (`vitest run`), and `npm run build` (`vite build`) to verify TypeScript types, unit/UI tests, and production bundling.
+
 If a command is not configured, do not claim it was run. Report the exact command attempted and its result. Keep core data processing, training, evaluation, and inference runnable on a CPU-capable laptop where practical.
 
 ## 7. Testing Expectations

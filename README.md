@@ -46,6 +46,49 @@ streamlit run app/dashboard.py
 
 Optional environment variables: `SATGUARD_RUNS_ROOT` (default `artifacts/runs`) and `SATGUARD_DATA_ROOT` (default `data/raw/smap_msl`).
 
+### Run the FastAPI inference API
+
+With the virtual environment activated:
+
+```bash
+uvicorn satguard.api.app:app --host 127.0.0.1 --port 8000
+```
+
+- **Environment variables:** `SATGUARD_RUNS_ROOT` (default `artifacts/runs`), `SATGUARD_DATA_ROOT` (default `data/raw/smap_msl`), `SATGUARD_MANIFEST_PATH` (default `data/processed/smap_msl_manifest.json`), and `SATGUARD_CORS_ORIGINS` (default `http://localhost:5173,http://127.0.0.1:5173`; credentials disabled).
+- **Endpoints:** `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/channels`, `GET /datasets/smap-msl/channels/{channel_id}/telemetry`, and `GET /datasets/smap-msl/channels/{channel_id}/ground-truth`.
+
+### Run the React frontend
+
+Prerequisites: Node.js 20+ and npm.
+
+The React frontend (`frontend/`) provides a responsive mission-control dashboard shell with live `GET /health` status (`/`), run metadata inspection (`/runs` via `GET /runs/{run_id}`), and held-out channel telemetry scoring (`/telemetry` via `GET /datasets/smap-msl/*` and `POST /score`, visually separating model detections from reference ground-truth intervals). The existing Streamlit dashboard (`app/dashboard.py`) remains intact.
+
+1. Start the FastAPI inference service from the repository root (with the Python virtual environment activated):
+
+```bash
+uvicorn satguard.api.app:app --reload --port 8000
+```
+
+2. Configure and launch the React frontend:
+
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+- **Default URL:** `http://localhost:5173`
+- **Backend URL configuration:** Set `VITE_API_BASE_URL` in `frontend/.env.local` (defaults to `/api`, which Vite proxies to `VITE_DEV_PROXY_TARGET`, defaulting to `http://localhost:8000`, so local development works without CORS configuration). When the backend enables CORS or sits behind a shared origin, you can set `VITE_API_BASE_URL` directly (for example, `http://localhost:8000`).
+- **Frontend checks:**
+
+```bash
+cd frontend
+npm run typecheck
+npm test
+npm run build
+```
+
 ### Run with Docker (CPU)
 
 Build and start both the FastAPI inference service and the Streamlit dashboard with Docker Compose (requires a running Docker daemon):

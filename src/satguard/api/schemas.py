@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
@@ -168,3 +169,92 @@ class ScoreResponse(BaseModel):
     timestep_predictions: list[bool]
     intervals: list[AnomalyIntervalSchema]
     timestamps: list[TimestampValue] | None = None
+
+
+class RunDatasetMetadataSchema(BaseModel):
+    """Frontend-relevant dataset metadata for a saved experiment run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_name: str | None = None
+    subset: str | None = None
+    is_synthetic: bool = False
+    n_channels: int
+
+
+class RunMetadataResponse(BaseModel):
+    """Read-only metadata summary for a saved experiment run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    model_type: str
+    timestamp_utc: str | None = None
+    dataset: RunDatasetMetadataSchema
+    channel_ids: list[str]
+    n_features: int | None = None
+    channel_feature_counts: dict[str, int] = Field(default_factory=dict)
+    window_config: WindowConfigSchema
+    threshold_config: dict[str, Any] | None = None
+    evaluation_summary: dict[str, Any] | None = None
+
+
+class DatasetChannelSummarySchema(BaseModel):
+    """Manifest-backed summary for a single bundled dataset channel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_id: str
+    spacecraft: str | None = None
+    included: bool
+    sample_count: int | None = None
+    has_test_data: bool
+    has_ground_truth: bool
+    notes: str | None = None
+
+
+class DatasetChannelsResponse(BaseModel):
+    """List of bundled dataset channels resolved from the validated manifest."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dataset: str
+    subset_policy: str | None = None
+    total_channels: int
+    channels: list[DatasetChannelSummarySchema]
+
+
+class DatasetTelemetryResponse(BaseModel):
+    """Read-only held-out test telemetry for a manifest-validated channel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_id: str
+    spacecraft: str | None = None
+    split: str
+    n_timesteps: int
+    n_features: int
+    telemetry: list[list[float]]
+
+
+class GroundTruthIntervalSchema(BaseModel):
+    """Single ground-truth anomaly interval with optional class tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_idx: int
+    end_idx: int
+    anomaly_class: str | None = None
+
+
+class DatasetGroundTruthResponse(BaseModel):
+    """Read-only ground-truth anomaly intervals for a manifest-validated channel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_id: str
+    spacecraft: str | None = None
+    available: bool
+    num_values: int | None = None
+    intervals: list[GroundTruthIntervalSchema] = Field(default_factory=list)
+    reason: str | None = None

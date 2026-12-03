@@ -1,10 +1,28 @@
 """FastAPI inference service for SatGuard."""
 
-from satguard.api.app import DEFAULT_RUNS_ROOT, SATGUARD_RUNS_ROOT_ENV, app, create_app
+from satguard.api.app import (
+    DEFAULT_CORS_ORIGINS,
+    DEFAULT_DATA_ROOT,
+    DEFAULT_MANIFEST_PATH,
+    DEFAULT_RUNS_ROOT,
+    SATGUARD_CORS_ORIGINS_ENV,
+    SATGUARD_DATA_ROOT_ENV,
+    SATGUARD_MANIFEST_PATH_ENV,
+    SATGUARD_RUNS_ROOT_ENV,
+    app,
+    create_app,
+)
 from satguard.api.schemas import (
     AnomalyIntervalSchema,
+    DatasetChannelSummarySchema,
+    DatasetChannelsResponse,
+    DatasetGroundTruthResponse,
+    DatasetTelemetryResponse,
+    GroundTruthIntervalSchema,
     HealthResponse,
     IntervalConfigSchema,
+    RunDatasetMetadataSchema,
+    RunMetadataResponse,
     ScoreRequest,
     ScoreResponse,
     WindowConfigSchema,
@@ -12,9 +30,22 @@ from satguard.api.schemas import (
 
 __all__ = [
     "AnomalyIntervalSchema",
+    "DEFAULT_CORS_ORIGINS",
+    "DEFAULT_DATA_ROOT",
+    "DEFAULT_MANIFEST_PATH",
     "DEFAULT_RUNS_ROOT",
+    "DatasetChannelSummarySchema",
+    "DatasetChannelsResponse",
+    "DatasetGroundTruthResponse",
+    "DatasetTelemetryResponse",
+    "GroundTruthIntervalSchema",
     "HealthResponse",
     "IntervalConfigSchema",
+    "RunDatasetMetadataSchema",
+    "RunMetadataResponse",
+    "SATGUARD_CORS_ORIGINS_ENV",
+    "SATGUARD_DATA_ROOT_ENV",
+    "SATGUARD_MANIFEST_PATH_ENV",
     "SATGUARD_RUNS_ROOT_ENV",
     "ScoreRequest",
     "ScoreResponse",

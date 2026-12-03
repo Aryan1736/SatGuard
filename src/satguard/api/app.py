@@ -2,32 +2,79 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+import json
 import logging
 import os
 from pathlib import Path
+import re
 import time
+from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 
 from satguard import __version__
-from satguard.api.schemas import HealthResponse, ScoreRequest, ScoreResponse
+from satguard.api.schemas import (
+    DatasetChannelSummarySchema,
+    DatasetChannelsResponse,
+    DatasetGroundTruthResponse,
+    DatasetTelemetryResponse,
+    GroundTruthIntervalSchema,
+    HealthResponse,
+    RunDatasetMetadataSchema,
+    RunMetadataResponse,
+    ScoreRequest,
+    ScoreResponse,
+    WindowConfigSchema,
+)
+from satguard.data.ingest import DataIngestionError, load_label_records
+from satguard.data.preprocess import _validate_2d_finite
 from satguard.inference import ArtifactValidationError, score_channel_from_run
 
 logger = logging.getLogger("satguard.api")
 
 DEFAULT_RUNS_ROOT = Path("artifacts/runs")
 SATGUARD_RUNS_ROOT_ENV = "SATGUARD_RUNS_ROOT"
+DEFAULT_DATA_ROOT = Path("data/raw/smap_msl")
+SATGUARD_DATA_ROOT_ENV = "SATGUARD_DATA_ROOT"
+DEFAULT_MANIFEST_PATH = Path("data/processed/smap_msl_manifest.json")
+SATGUARD_MANIFEST_PATH_ENV = "SATGUARD_MANIFEST_PATH"
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
+SATGUARD_CORS_ORIGINS_ENV = "SATGUARD_CORS_ORIGINS"
+_SPACECRAFT_NOTE_RE = re.compile(r"spacecraft=([A-Za-z0-9_-]+)")
 
 
-def _resolve_runs_root(runs_root: str | Path | None) -> Path:
-    """Resolve the configured runs root directory."""
-    if runs_root is not None:
-        return Path(runs_root)
-    env_root = os.environ.get(SATGUARD_RUNS_ROOT_ENV)
-    if env_root is not None and env_root.strip():
-        return Path(env_root)
-    return DEFAULT_RUNS_ROOT
+def _resolve_configured_path(
+    override: str | Path | None,
+    env_var: str,
+    default: Path,
+) -> Path:
+    """Resolve a server-side path from an explicit override, environment variable, or default."""
+    if override is not None:
+        return Path(override)
+    env_value = os.environ.get(env_var)
+    if env_value is not None and env_value.strip():
+        return Path(env_value.strip())
+    return default
+
+
+def _resolve_cors_origins(cors_origins: Sequence[str] | str | None) -> list[str]:
+    """Resolve allowed CORS origins from an explicit override, environment variable, or default."""
+    if cors_origins is None:
+        raw_env = os.environ.get(SATGUARD_CORS_ORIGINS_ENV)
+        if raw_env is None:
+            return list(DEFAULT_CORS_ORIGINS)
+        if not raw_env.strip():
+            return []
+        return [origin.strip() for origin in raw_env.split(",") if origin.strip()]
+    if isinstance(cors_origins, str):
+        return [origin.strip() for origin in cors_origins.split(",") if origin.strip()]
+    return [str(origin).strip() for origin in cors_origins if str(origin).strip()]
 
 
 def _validate_safe_identifier(value: str, field_name: str) -> str:
@@ -52,11 +99,9 @@ def _validate_safe_identifier(value: str, field_name: str) -> str:
     return value
 
 
-def _resolve_artifact_paths(runs_root: Path, run_id: str, channel_id: str) -> Path:
+def _resolve_run_dir(runs_root: Path, run_id: str) -> tuple[Path, Path]:
     """Safely resolve ``run_dir`` under ``runs_root`` and verify containment."""
     safe_run_id = _validate_safe_identifier(run_id, "run_id")
-    safe_channel_id = _validate_safe_identifier(channel_id, "channel_id")
-
     root_resolved = runs_root.resolve()
     run_dir = (root_resolved / safe_run_id).resolve()
     if run_dir == root_resolved or not run_dir.is_relative_to(root_resolved):
@@ -64,6 +109,13 @@ def _resolve_artifact_paths(runs_root: Path, run_id: str, channel_id: str) -> Pa
             status_code=400,
             detail="Invalid run_id: resolved path escapes runs_root.",
         )
+    return root_resolved, run_dir
+
+
+def _resolve_artifact_paths(runs_root: Path, run_id: str, channel_id: str) -> Path:
+    """Safely resolve ``run_dir`` under ``runs_root`` and verify containment."""
+    root_resolved, run_dir = _resolve_run_dir(runs_root, run_id)
+    safe_channel_id = _validate_safe_identifier(channel_id, "channel_id")
 
     artifacts_root = (run_dir / "artifacts").resolve()
     if not artifacts_root.is_relative_to(run_dir) or not artifacts_root.is_relative_to(root_resolved):
@@ -105,9 +157,229 @@ def _list_available_runs(runs_root: Path) -> list[str]:
     return runs
 
 
-def create_app(runs_root: str | Path | None = None) -> FastAPI:
+def _read_run_metadata(runs_root: Path, run_id: str) -> RunMetadataResponse:
+    """Load frontend-relevant metadata for ``run_id`` without exposing server paths."""
+    _, run_dir = _resolve_run_dir(runs_root, run_id)
+    summary_path = run_dir / "run_summary.json"
+    if not run_dir.is_dir() or not summary_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Run not found for run_id={run_id!r}.",
+        )
+
+    try:
+        payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Corrupt or unreadable run metadata for run_id={run_id!r}.",
+        ) from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=500,
+            detail=f"Corrupt run metadata for run_id={run_id!r}: expected JSON object.",
+        )
+
+    config = payload.get("config")
+    channels = payload.get("channels")
+    if not isinstance(config, dict) or not isinstance(channels, list):
+        raise HTTPException(
+            status_code=500,
+            detail=f"Corrupt run metadata for run_id={run_id!r}: missing config or channels.",
+        )
+
+    for req_key in ("model_type", "window_length", "stride"):
+        if req_key not in config:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Corrupt run metadata for run_id={run_id!r}: missing config.{req_key}.",
+            )
+
+    try:
+        window_config = WindowConfigSchema(
+            window_length=int(config["window_length"]),
+            stride=int(config["stride"]),
+            label_rule=str(config.get("label_rule", "overlap_any")),
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Corrupt window config for run_id={run_id!r}.",
+        ) from exc
+
+    channel_ids: list[str] = []
+    seen_channels: set[str] = set()
+    for rec in channels:
+        if isinstance(rec, dict) and rec.get("channel_id") is not None:
+            cid = str(rec["channel_id"])
+            if cid not in seen_channels:
+                seen_channels.add(cid)
+                channel_ids.append(cid)
+
+    if not channel_ids:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Corrupt run metadata for run_id={run_id!r}: no channels recorded.",
+        )
+
+    dataset_info = payload.get("dataset")
+    if not isinstance(dataset_info, dict):
+        dataset_info = {}
+
+    dataset_name = (
+        str(dataset_info["dataset_name"])
+        if dataset_info.get("dataset_name") is not None
+        else (
+            str(config["dataset_name"])
+            if config.get("dataset_name") is not None
+            else None
+        )
+    )
+    is_synthetic = bool(dataset_info.get("synthetic", False)) or (
+        dataset_name is not None and "synthetic" in dataset_name.lower()
+    )
+    raw_subset = (
+        dataset_info.get("subset")
+        if dataset_info.get("subset") is not None
+        else config.get("subset")
+    )
+    subset = str(raw_subset) if (not is_synthetic and raw_subset is not None) else None
+
+    channel_feature_counts: dict[str, int] = {}
+    artifacts_root = (run_dir / "artifacts").resolve()
+    if artifacts_root.is_dir() and artifacts_root.is_relative_to(run_dir):
+        for cid in channel_ids:
+            try:
+                safe_cid = _validate_safe_identifier(cid, "channel_id")
+            except HTTPException:
+                continue
+            scaler_path = (artifacts_root / safe_cid / "scaler.json").resolve()
+            if not scaler_path.is_relative_to(artifacts_root) or not scaler_path.is_file():
+                continue
+            try:
+                scaler_payload = json.loads(scaler_path.read_text(encoding="utf-8"))
+                n_feat = scaler_payload.get("n_features")
+                if isinstance(n_feat, int) and not isinstance(n_feat, bool) and n_feat >= 1:
+                    channel_feature_counts[cid] = n_feat
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+                continue
+
+    unique_counts = set(channel_feature_counts.values())
+    n_features = next(iter(unique_counts)) if len(unique_counts) == 1 else None
+
+    threshold_cfg = config.get("threshold")
+    agg_metrics = payload.get("aggregate_metrics")
+
+    return RunMetadataResponse(
+        run_id=run_id,
+        model_type=str(config["model_type"]),
+        timestamp_utc=(
+            str(payload["timestamp_utc"])
+            if payload.get("timestamp_utc") is not None
+            else None
+        ),
+        dataset=RunDatasetMetadataSchema(
+            dataset_name=dataset_name,
+            subset=subset,
+            is_synthetic=is_synthetic,
+            n_channels=len(channel_ids),
+        ),
+        channel_ids=channel_ids,
+        n_features=n_features,
+        channel_feature_counts=channel_feature_counts,
+        window_config=window_config,
+        threshold_config=threshold_cfg if isinstance(threshold_cfg, dict) else None,
+        evaluation_summary=agg_metrics if isinstance(agg_metrics, dict) else None,
+    )
+
+
+def _load_validated_manifest(manifest_path: Path) -> dict[str, Any]:
+    """Load the server-configured dataset manifest JSON."""
+    if not manifest_path.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail="Bundled dataset manifest is unavailable on this server.",
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Bundled dataset manifest is unreadable or invalid.",
+        ) from exc
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("channels"), list):
+        raise HTTPException(
+            status_code=500,
+            detail="Bundled dataset manifest has an invalid structure.",
+        )
+    return manifest
+
+
+def _parse_spacecraft(notes: object) -> str | None:
+    if not isinstance(notes, str):
+        return None
+    match = _SPACECRAFT_NOTE_RE.search(notes)
+    return match.group(1) if match else None
+
+
+def _resolve_manifest_channel(
+    manifest: dict[str, Any],
+    channel_id: str,
+) -> dict[str, Any]:
+    """Look up a validated ``channel_id`` in the trusted manifest."""
+    safe_channel_id = _validate_safe_identifier(channel_id, "channel_id")
+    for entry in manifest["channels"]:
+        if isinstance(entry, dict) and entry.get("channel_id") == safe_channel_id:
+            return entry
+    raise HTTPException(
+        status_code=404,
+        detail=f"Channel {safe_channel_id!r} not found in dataset manifest.",
+    )
+
+
+def _resolve_safe_dataset_file(data_root: Path, *parts: str) -> Path:
+    """Resolve a relative dataset file path and verify containment within ``data_root``."""
+    if not data_root.is_dir():
+        raise HTTPException(
+            status_code=503,
+            detail="Bundled dataset directory is unavailable on this server.",
+        )
+    root_resolved = data_root.resolve()
+    target = root_resolved.joinpath(*parts).resolve()
+    if target == root_resolved or not target.is_relative_to(root_resolved):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid dataset resource path: escapes data_root.",
+        )
+    return target
+
+
+def _has_ground_truth_in_manifest(entry: dict[str, Any]) -> bool:
+    notes = str(entry.get("notes") or "")
+    label_format = str(entry.get("label_format") or "none")
+    if label_format == "none":
+        return False
+    if "conflicting_duplicate_label_rows" in notes or "missing_label_row" in notes:
+        return False
+    return True
+
+
+def create_app(
+    runs_root: str | Path | None = None,
+    *,
+    data_root: str | Path | None = None,
+    manifest_path: str | Path | None = None,
+    cors_origins: Sequence[str] | str | None = None,
+) -> FastAPI:
     """Create and configure the SatGuard FastAPI inference application."""
-    configured_root = _resolve_runs_root(runs_root)
+    configured_root = _resolve_configured_path(runs_root, SATGUARD_RUNS_ROOT_ENV, DEFAULT_RUNS_ROOT)
+    configured_data_root = _resolve_configured_path(data_root, SATGUARD_DATA_ROOT_ENV, DEFAULT_DATA_ROOT)
+    configured_manifest_path = _resolve_configured_path(
+        manifest_path, SATGUARD_MANIFEST_PATH_ENV, DEFAULT_MANIFEST_PATH
+    )
+    resolved_cors_origins = _resolve_cors_origins(cors_origins)
+
     application = FastAPI(
         title="SatGuard Inference API",
         description=(
@@ -117,6 +389,18 @@ def create_app(runs_root: str | Path | None = None) -> FastAPI:
         version=__version__,
     )
     application.state.runs_root = configured_root
+    application.state.data_root = configured_data_root
+    application.state.manifest_path = configured_manifest_path
+    application.state.cors_origins = resolved_cors_origins
+
+    if resolved_cors_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=resolved_cors_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["*"],
+        )
 
     @application.get("/health", response_model=HealthResponse)
     def health(request: Request) -> HealthResponse:
@@ -215,6 +499,223 @@ def create_app(runs_root: str | Path | None = None) -> FastAPI:
         )
 
         return ScoreResponse(run_id=payload.run_id, **result.to_dict())
+
+    @application.get("/runs/{run_id}", response_model=RunMetadataResponse)
+    def get_run_metadata(run_id: str, request: Request) -> RunMetadataResponse:
+        """Return frontend-relevant metadata for a single saved experiment run."""
+        root: Path = request.app.state.runs_root
+        return _read_run_metadata(root, run_id)
+
+    @application.get("/datasets/smap-msl/channels", response_model=DatasetChannelsResponse)
+    def list_dataset_channels(
+        request: Request,
+        included_only: bool = Query(
+            default=False,
+            description="When true, return only channels marked included=true in the manifest.",
+        ),
+    ) -> DatasetChannelsResponse:
+        """List bundled SMAP/MSL channels resolved through the validated manifest."""
+        manifest_file: Path = request.app.state.manifest_path
+        data_dir: Path = request.app.state.data_root
+        manifest = _load_validated_manifest(manifest_file)
+
+        summaries: list[DatasetChannelSummarySchema] = []
+        for entry in manifest["channels"]:
+            if not isinstance(entry, dict) or entry.get("channel_id") is None:
+                continue
+            included = bool(entry.get("included", False))
+            if included_only and not included:
+                continue
+            cid = str(entry["channel_id"])
+            source_files = entry.get("source_files") or []
+            expected_test_rel = f"test/{cid}.npy"
+            has_test_data = False
+            if expected_test_rel in source_files and data_dir.is_dir():
+                try:
+                    test_path = _resolve_safe_dataset_file(data_dir, "test", f"{cid}.npy")
+                    has_test_data = test_path.is_file()
+                except HTTPException:
+                    has_test_data = False
+
+            raw_sample_count = entry.get("sample_count")
+            sample_count = (
+                int(raw_sample_count)
+                if isinstance(raw_sample_count, int) and not isinstance(raw_sample_count, bool)
+                else None
+            )
+            notes_raw = entry.get("notes")
+            summaries.append(
+                DatasetChannelSummarySchema(
+                    channel_id=cid,
+                    spacecraft=_parse_spacecraft(notes_raw),
+                    included=included,
+                    sample_count=sample_count,
+                    has_test_data=has_test_data,
+                    has_ground_truth=_has_ground_truth_in_manifest(entry),
+                    notes=str(notes_raw) if notes_raw is not None else None,
+                )
+            )
+
+        return DatasetChannelsResponse(
+            dataset="smap_msl",
+            subset_policy=(
+                str(manifest["subset_policy"])
+                if manifest.get("subset_policy") is not None
+                else None
+            ),
+            total_channels=len(summaries),
+            channels=summaries,
+        )
+
+    @application.get(
+        "/datasets/smap-msl/channels/{channel_id}/telemetry",
+        response_model=DatasetTelemetryResponse,
+    )
+    def get_dataset_channel_telemetry(
+        channel_id: str,
+        request: Request,
+    ) -> DatasetTelemetryResponse:
+        """Return read-only held-out test telemetry for a manifest-validated channel."""
+        manifest_file: Path = request.app.state.manifest_path
+        data_dir: Path = request.app.state.data_root
+        manifest = _load_validated_manifest(manifest_file)
+        entry = _resolve_manifest_channel(manifest, channel_id)
+        safe_cid = str(entry["channel_id"])
+
+        source_files = entry.get("source_files") or []
+        expected_test_rel = f"test/{safe_cid}.npy"
+        if expected_test_rel not in source_files:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Test telemetry is not listed in manifest for channel {safe_cid!r}.",
+            )
+
+        test_path = _resolve_safe_dataset_file(data_dir, "test", f"{safe_cid}.npy")
+        if not test_path.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Test telemetry file not found for channel {safe_cid!r}.",
+            )
+
+        try:
+            raw_arr = np.load(test_path, allow_pickle=False)
+            arr = _validate_2d_finite(raw_arr, name=f"{safe_cid}.test")
+        except (OSError, ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to load valid test telemetry for channel {safe_cid!r}.",
+            ) from exc
+
+        return DatasetTelemetryResponse(
+            channel_id=safe_cid,
+            spacecraft=_parse_spacecraft(entry.get("notes")),
+            split="test",
+            n_timesteps=int(arr.shape[0]),
+            n_features=int(arr.shape[1]),
+            telemetry=arr.tolist(),
+        )
+
+    @application.get(
+        "/datasets/smap-msl/channels/{channel_id}/ground-truth",
+        response_model=DatasetGroundTruthResponse,
+    )
+    def get_dataset_channel_ground_truth(
+        channel_id: str,
+        request: Request,
+    ) -> DatasetGroundTruthResponse:
+        """Return read-only ground-truth intervals for a manifest-validated channel."""
+        manifest_file: Path = request.app.state.manifest_path
+        data_dir: Path = request.app.state.data_root
+        manifest = _load_validated_manifest(manifest_file)
+        entry = _resolve_manifest_channel(manifest, channel_id)
+        safe_cid = str(entry["channel_id"])
+        spacecraft = _parse_spacecraft(entry.get("notes"))
+
+        labels_filename = str(manifest.get("labels_file") or "labeled_anomalies.csv")
+        safe_labels_name = _validate_safe_identifier(labels_filename, "labels_file")
+        labels_path = _resolve_safe_dataset_file(data_dir, safe_labels_name)
+        if not labels_path.is_file():
+            raise HTTPException(
+                status_code=503,
+                detail="Ground-truth labels file is unavailable on this server.",
+            )
+
+        try:
+            records = load_label_records(labels_path)
+        except DataIngestionError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to parse bundled ground-truth labels.",
+            ) from exc
+
+        matches = [
+            rec
+            for rec in records
+            if rec.channel_id == safe_cid
+            and (spacecraft is None or rec.spacecraft == spacecraft)
+        ]
+        if not matches:
+            return DatasetGroundTruthResponse(
+                channel_id=safe_cid,
+                spacecraft=spacecraft,
+                available=False,
+                num_values=None,
+                intervals=[],
+                reason=f"No matching ground-truth label record found for channel {safe_cid!r}.",
+            )
+        if len(matches) > 1:
+            return DatasetGroundTruthResponse(
+                channel_id=safe_cid,
+                spacecraft=spacecraft,
+                available=False,
+                num_values=None,
+                intervals=[],
+                reason=(
+                    f"Multiple ambiguous ground-truth records found for channel {safe_cid!r}; "
+                    "labels hidden."
+                ),
+            )
+
+        record = matches[0]
+        test_path = _resolve_safe_dataset_file(data_dir, "test", f"{safe_cid}.npy")
+        if test_path.is_file():
+            try:
+                raw_arr = np.load(test_path, mmap_mode="r", allow_pickle=False)
+                if raw_arr.ndim >= 1 and int(raw_arr.shape[0]) != record.num_values:
+                    return DatasetGroundTruthResponse(
+                        channel_id=safe_cid,
+                        spacecraft=record.spacecraft,
+                        available=False,
+                        num_values=record.num_values,
+                        intervals=[],
+                        reason=(
+                            f"Ground-truth label length ({record.num_values}) does not match "
+                            f"test telemetry length ({int(raw_arr.shape[0])}); labels hidden."
+                        ),
+                    )
+            except (OSError, ValueError):
+                pass
+
+        intervals = [
+            GroundTruthIntervalSchema(
+                start_idx=start,
+                end_idx=end,
+                anomaly_class=(
+                    record.anomaly_classes[idx]
+                    if idx < len(record.anomaly_classes)
+                    else None
+                ),
+            )
+            for idx, (start, end) in enumerate(record.anomaly_sequences)
+        ]
+        return DatasetGroundTruthResponse(
+            channel_id=safe_cid,
+            spacecraft=record.spacecraft,
+            available=True,
+            num_values=record.num_values,
+            intervals=intervals,
+            reason=None,
+        )
 
     return application
 
