@@ -1,0 +1,78 @@
+/* SatGuard /telemetry — Console controls and chart styling (DESIGN.md) */
+
+.ts-overview-main .controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.ts-overview-main .field-input {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-secondary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+.ts-overview-main .field-input:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
+}
+
+.ts-overview-main .checkbox-row {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .checkbox-row input {
+  accent-color: var(--sg-primary);
+}
+
+.ts-overview-main .btn--primary {
+  background-color: var(--sg-primary);
+  border-color: var(--sg-primary);
+  color: var(--sg-on-primary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  min-height: 37px;
+}
+
+.ts-overview-main .btn--primary:hover:not(:disabled) {
+  background-color: #ff714f;
+  border-color: #ff714f;
+  color: var(--sg-on-primary);
+}
+
+.ts-overview-main .chart-svg {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-subtle);
+  background-color: var(--sg-canvas);
+}
+
+.ts-overview-main .chart-legend {
+  gap: 18px;
+  font-size: 12.5px;
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .legend-swatch--detection {
+  border-radius: 2px;
+  background-color: rgba(242, 92, 56, 0.28);
+  border: 1px solid var(--sg-primary);
+}
+
+.ts-overview-main .legend-swatch--threshold {
+  border-top: 2px dashed var(--sg-warning);
+}
+
+.ts-overview-main .legend-swatch--ground-truth {
+  border-radius: 2px;
+  background-color: rgba(56, 189, 248, 0.28);
+  border: 1px solid var(--sg-ground-truth);
+}

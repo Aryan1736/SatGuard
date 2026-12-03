@@ -38,4 +38,21 @@
 
   --header-height: 56px;
   --sidebar-width: 240px;
+
+  /* DESIGN.md Editorial Deep-Space Tokens */
+  --sg-canvas: #050506;
+  --sg-surface: #0b0b0e;
+  --sg-surface-elevated: #121217;
+  --sg-surface-hover: #18181f;
+  --sg-border-subtle: #1e1e24;
+  --sg-border-default: #27272f;
+  --sg-border-strong: #3a3a46;
+  --sg-primary: #f25c38;
+  --sg-on-primary: #050506;
+  --sg-secondary: #f4f4f6;
+  --sg-text-secondary: #a1a1aa;
+  --sg-text-muted: #8a8a96;
+  --sg-ok: #3fb950;
+  --sg-warning: #f59e0b;
+  --sg-ground-truth: #38bdf8;
 }

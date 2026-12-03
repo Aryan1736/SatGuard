@@ -1,0 +1,76 @@
+/* SatGuard /runs — Additional console styles reusing landing.css & overview.css */
+
+.ts-overview-main .field-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .field-select {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-secondary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 8px 12px;
+}
+
+.ts-overview-main .field-select:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
+}
+
+.ts-overview-main .runs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ts-overview-main .table-wrap {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-subtle);
+}
+
+.ts-overview-main .data-table th {
+  background-color: var(--sg-surface-elevated);
+  color: var(--sg-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--sg-border-default);
+}
+
+.ts-overview-main .data-table td {
+  border-bottom: 1px solid var(--sg-border-subtle);
+  color: var(--sg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-overview-main .data-table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+.ts-overview-main .raw-details {
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-subtle);
+  background-color: var(--sg-surface);
+  padding: 10px 14px;
+}
+
+.ts-overview-main .raw-details summary {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ts-overview-main .raw-json {
+  border-top: 1px solid var(--sg-border-subtle);
+  margin-top: 10px;
+  padding-top: 10px;
+  color: var(--sg-text-secondary);
+  font-size: 12px;
+}

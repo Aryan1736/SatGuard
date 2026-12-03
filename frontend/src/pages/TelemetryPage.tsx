@@ -8,8 +8,15 @@ import type {
   RunMetadataResponse,
   ScoreResponse,
 } from "../api/types";
+import { LandingNavbar } from "../components/landing/LandingNavbar";
+import { SiteFooter } from "../components/landing/SiteFooter";
+import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { ScoreTimelineChart } from "../components/telemetry/ScoreTimelineChart";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
+import "../styles/landing.css";
+import "../styles/overview.css";
+import "../styles/runs.css";
+import "../styles/telemetry.css";
 
 interface TelemetryPageProps {
   health: HealthStatusState & {
@@ -261,17 +268,26 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       : true;
 
   return (
-    <>
-      <header className="page-header">
-        <h1 className="page-title">Telemetry &amp; Scoring</h1>
-        <p className="page-description">
-          Load held-out SMAP/MSL channel telemetry, run{" "}
-          <code className="mono">POST /score</code> against a saved experiment
-          artifact, and compare model detections with reference ground truth.
-        </p>
-      </header>
+    <div className="ts-landing-root">
+      <StarfieldCanvas />
+      <div className="ts-landing-content">
+        <LandingNavbar mode="workspace" />
 
-      <section className="card" aria-labelledby="scoring-controls-heading">
+        <main className="ts-overview-main">
+          <div className="ts-container">
+            <header className="ov-page-header">
+              <p className="ts-kicker">CONSOLE · HELD-OUT TELEMETRY SCORING</p>
+              <h1 className="ov-page-title">Telemetry &amp; Scoring</h1>
+              <p className="ov-page-description">
+                Load held-out SMAP/MSL channel telemetry, run{" "}
+                <code className="mono">POST /score</code> against a saved
+                experiment artifact, and compare model detections with reference
+                ground truth.
+              </p>
+            </header>
+
+            <div className="runs-stack">
+              <section className="card" aria-labelledby="scoring-controls-heading">
         <div className="card-header">
           <div>
             <h2 id="scoring-controls-heading" className="card-title">
@@ -461,45 +477,45 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
 
       {scoreState.status === "ready" ? (
         <>
-          <section className="summary-grid" aria-label="Scoring summary">
-            <div className="summary-card">
-              <span className="kv-label">Model Type</span>
-              <span className="summary-value mono">
+          <section className="ov-summary-grid" aria-label="Scoring summary">
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Model Type</span>
+              <span className="ov-summary-value mono">
                 {scoreState.data.model_type}
               </span>
-              <span className="summary-meta mono">
+              <span className="ov-summary-meta mono">
                 {scoreState.data.run_id} / {scoreState.data.channel_id}
               </span>
             </div>
-            <div className="summary-card">
-              <span className="kv-label">Saved Threshold</span>
-              <span className="summary-value mono">
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Saved Threshold</span>
+              <span className="ov-summary-value mono">
                 {scoreState.data.threshold.toFixed(4)}
               </span>
-              <span className="summary-meta mono">
+              <span className="ov-summary-meta mono">
                 Method: {scoreState.data.threshold_method}
               </span>
             </div>
-            <div className="summary-card">
-              <span className="kv-label">Model-Detected Intervals</span>
-              <span className="summary-value mono">
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Model-Detected Intervals</span>
+              <span className="ov-summary-value mono">
                 {scoreState.data.intervals.length}
               </span>
-              <span className="summary-meta mono">
+              <span className="ov-summary-meta mono">
                 {scoreState.data.n_timesteps} steps · {scoreState.data.n_windows}{" "}
                 windows
               </span>
             </div>
-            <div className="summary-card">
-              <span className="kv-label">Ground-Truth Intervals</span>
-              <span className="summary-value mono">
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Ground-Truth Intervals</span>
+              <span className="ov-summary-value mono">
                 {groundTruthState.status === "ready"
                   ? groundTruthState.data.available
                     ? groundTruthState.data.intervals.length
                     : "Unavailable"
                   : "—"}
               </span>
-              <span className="summary-meta">
+              <span className="ov-summary-meta">
                 Reference labels only (not model detections)
               </span>
             </div>
@@ -573,7 +589,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
             />
           </section>
 
-          <div className="grid-two">
+          <div className="ov-bottom-grid">
             <section className="card" aria-labelledby="model-intervals-heading">
               <h2 id="model-intervals-heading" className="card-title">
                 Model-Detected Intervals ({scoreState.data.intervals.length})
@@ -671,6 +687,12 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
           </div>
         </>
       ) : null}
-    </>
+            </div>
+          </div>
+        </main>
+
+        <SiteFooter />
+      </div>
+    </div>
   );
 }
