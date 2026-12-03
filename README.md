@@ -46,6 +46,28 @@ streamlit run app/dashboard.py
 
 Optional environment variables: `SATGUARD_RUNS_ROOT` (default `artifacts/runs`) and `SATGUARD_DATA_ROOT` (default `data/raw/smap_msl`).
 
+### Run with Docker (CPU)
+
+Build and start both the FastAPI inference service and the Streamlit dashboard with Docker Compose (requires a running Docker daemon):
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+- **Ports:** FastAPI inference API on `http://localhost:8000`, Streamlit dashboard on `http://localhost:8501`.
+- **Mounts:** `./artifacts` is mounted read-only at `/app/artifacts` (both services), and `./data` is mounted read-only at `/app/data` (dashboard). Raw datasets, `.venv`, and local artifacts are excluded from the image via `.dockerignore`.
+- **Environment variables:** `SATGUARD_RUNS_ROOT=/app/artifacts/runs` (API and dashboard) and `SATGUARD_DATA_ROOT=/app/data/raw/smap_msl` (dashboard).
+- **Health checks:**
+  - API: `curl http://localhost:8000/health` (or `GET /health`)
+  - Dashboard: `curl http://localhost:8501/_stcore/health`
+
+Stop the services with:
+
+```bash
+docker compose down
+```
+
 ## Documentation
 
 - [AGENTS.md](AGENTS.md) — AI development rules, scope boundaries, and research-integrity requirements

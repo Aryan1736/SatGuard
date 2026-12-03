@@ -97,7 +97,8 @@
   - Status note (`2026-12-03`): Completed on `feat/threshold-sensitivity-analysis` (`src/satguard/training/sensitivity.py`, `configs/threshold_sensitivity.yaml`, `tests/test_threshold_sensitivity.py`, `reports/threshold_sensitivity.md`). Evaluated `E1` and `E3` across validation-only `quantile` (`0.95`, `0.99`, `0.995`) and `mean_std` (`2.0`, `3.0`, `4.0`) on the `52` eligible SMAP channels using saved artifacts without retraining, including explicit analysis of `A-5`, `A-6`, `A-8`, and `A-9`.
 - [x] **Improve dashboard filtering, export, and visual comparison.**
   - Status note (`2026-12-03`): Completed on `feat/dashboard-comparison-export` in `app/dashboard.py` and `app/dashboard_helpers.py` with tests in `tests/test_phase3_dashboard.py`. Added run filtering (model type, subset, synthetic flag), channel filtering (ID substring and saved evaluation status), preliminary and post-inference-validated two-run score/interval comparison, a `Discovered Runs Summary` table, and deterministic CSV (primary run) and JSON (with provenance and optional comparison) interval exports.
-- [ ] Add containerization or deployment after local setup and tests are stable.
+- [x] **Add containerization or deployment after local setup and tests are stable.**
+  - Status note (`2026-12-03`): Completed on `feat/containerization` (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, and `README.md` Docker instructions). Packages the CPU-only FastAPI inference service (`8000`) and Streamlit dashboard (`8501`) with read-only `./artifacts` and `./data` mounts configured via `SATGUARD_RUNS_ROOT` and `SATGUARD_DATA_ROOT`; verified with `docker compose config`, `docker compose build`, `docker compose up -d`, `GET /health` (`200`), `POST /score` (`200` on `synthetic_demo`/`SYN-1`), Streamlit `:8501` (`200`), and `pytest -q` (`84 passed, 1 skipped`).
 
 ## Out of scope for the initial prototype
 
