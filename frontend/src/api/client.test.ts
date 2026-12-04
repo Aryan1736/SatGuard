@@ -327,4 +327,92 @@ describe("SatGuardApiClient API-readiness routes", () => {
     expect(telemetry).toEqual(telemetryPayload);
     expect(groundTruth).toEqual(groundTruthPayload);
   });
+
+  it("lists runs with optional filter query params", async () => {
+    const payload = {
+      total_runs: 1,
+      runs: [
+        {
+          run_id: "e1_ewma_smap52",
+          model_type: "ewma",
+          timestamp_utc: "2026-12-03T00:00:00Z",
+          dataset: {
+            dataset_name: "smap_msl",
+            subset: "SMAP",
+            is_synthetic: false,
+            n_channels: 52,
+          },
+          channel_ids: ["A-1"],
+          n_features: 25,
+          channel_feature_counts: { "A-1": 25 },
+          window_config: { window_length: 100, stride: 10, label_rule: "overlap_any" },
+          threshold_config: null,
+          evaluation_summary: null,
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.listRuns({
+      modelType: "ewma",
+      dataset: "SMAP",
+      q: "smap",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/runs?model_type=ewma&dataset=SMAP&q=smap",
+      expect.objectContaining({ method: "GET" })
+    );
+    expect(result).toEqual(payload);
+  });
+
+  it("uploads custom telemetry via multipart FormData", async () => {
+    const payload = {
+      filename: "custom.csv",
+      file_format: "csv",
+      run_id: "e1_robust_zscore",
+      channel_id: "A-1",
+      n_timesteps: 2,
+      n_features: 1,
+      feature_names: ["f0"],
+      timestamps: null,
+      telemetry: [[0.1], [0.2]],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    const file = new File(["f0\n0.1\n0.2\n"], "custom.csv", { type: "text/csv" });
+    const result = await client.uploadTelemetry(file, {
+      runId: "e1_robust_zscore",
+      channelId: "A-1",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/telemetry/upload",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(FormData),
+      })
+    );
+    expect(result).toEqual(payload);
+  });
 });

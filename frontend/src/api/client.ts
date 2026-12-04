@@ -5,8 +5,10 @@ import type {
   DatasetTelemetryResponse,
   HealthResponse,
   RunMetadataResponse,
+  RunsListResponse,
   ScoreRequest,
   ScoreResponse,
+  TelemetryUploadResponse,
 } from "./types";
 
 export type ApiErrorKind = "network" | "timeout" | "http" | "invalid_response";
@@ -145,6 +147,34 @@ function isDatasetGroundTruthResponse(
   );
 }
 
+function isRunsListResponse(data: unknown): data is RunsListResponse {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+  const record = data as Record<string, unknown>;
+  return (
+    typeof record.total_runs === "number" &&
+    Array.isArray(record.runs) &&
+    record.runs.every((item) => isRunMetadataResponse(item))
+  );
+}
+
+function isTelemetryUploadResponse(
+  data: unknown
+): data is TelemetryUploadResponse {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+  const record = data as Record<string, unknown>;
+  return (
+    typeof record.filename === "string" &&
+    typeof record.file_format === "string" &&
+    typeof record.n_timesteps === "number" &&
+    typeof record.n_features === "number" &&
+    Array.isArray(record.telemetry)
+  );
+}
+
 async function extractErrorDetail(response: Response): Promise<string | undefined> {
   try {
     const contentType = response.headers.get("content-type") ?? "";
@@ -262,6 +292,53 @@ export class SatGuardApiClient {
     if (!isDatasetGroundTruthResponse(data)) {
       throw new ApiError(
         `Backend ${path} response did not match the expected schema.`,
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async listRuns(
+    filters?: { modelType?: string; dataset?: string; q?: string },
+    signal?: AbortSignal
+  ): Promise<RunsListResponse> {
+    const params = new URLSearchParams();
+    if (filters?.modelType) params.set("model_type", filters.modelType);
+    if (filters?.dataset) params.set("dataset", filters.dataset);
+    if (filters?.q) params.set("q", filters.q);
+    const qs = params.toString();
+    const path = qs ? `/runs?${qs}` : "/runs";
+    const data = await this.requestJson(path, { method: "GET", signal });
+    if (!isRunsListResponse(data)) {
+      throw new ApiError(
+        "Backend /runs response did not match the expected schema.",
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async uploadTelemetry(
+    file: File,
+    options?: { runId?: string; channelId?: string },
+    signal?: AbortSignal
+  ): Promise<TelemetryUploadResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (options?.runId) {
+      formData.append("run_id", options.runId);
+    }
+    if (options?.channelId) {
+      formData.append("channel_id", options.channelId);
+    }
+    const data = await this.requestJson("/telemetry/upload", {
+      method: "POST",
+      body: formData,
+      signal,
+    });
+    if (!isTelemetryUploadResponse(data)) {
+      throw new ApiError(
+        "Backend /telemetry/upload response did not match the expected schema.",
         "invalid_response"
       );
     }

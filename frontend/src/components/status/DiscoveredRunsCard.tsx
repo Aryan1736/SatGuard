@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { HealthStatusState } from "../../hooks/useHealthStatus";
+import {
+  filterRunIds,
+  getRunDatasetLabel,
+  useRunsMetadata,
+  type RunFilterValues,
+} from "../../hooks/useRunsMetadata";
+import { RunFilterControls } from "../runs/RunFilterControls";
 
 interface DiscoveredRunsCardProps {
   health: HealthStatusState & {
@@ -14,20 +21,23 @@ export function DiscoveredRunsCard({
   health,
   selectedRunId,
 }: DiscoveredRunsCardProps) {
-  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<RunFilterValues>({
+    modelType: "",
+    dataset: "",
+    query: "",
+  });
 
-  const availableRuns =
-    health.status === "ready" ? health.data.available_runs : [];
+  const {
+    availableRuns,
+    runsById,
+    modelTypes,
+    datasets,
+  } = useRunsMetadata(health);
 
-  const filteredRuns = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) {
-      return availableRuns;
-    }
-    return availableRuns.filter((runId) =>
-      runId.toLowerCase().includes(normalized)
-    );
-  }, [availableRuns, query]);
+  const filteredRuns = useMemo(
+    () => filterRunIds(availableRuns, runsById, filters),
+    [availableRuns, runsById, filters]
+  );
 
   return (
     <section className="card" aria-labelledby="discovered-runs-heading">
@@ -38,21 +48,23 @@ export function DiscoveredRunsCard({
           </h2>
           <p className="card-subtitle">
             Run directories containing <code className="mono">run_summary.json</code>{" "}
-            reported by <code className="mono">GET /health</code>.
+            reported by <code className="mono">GET /health</code> and{" "}
+            <code className="mono">GET /runs</code>.
           </p>
         </div>
-
-        {availableRuns.length > 0 ? (
-          <input
-            type="search"
-            className="filter-input"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter runs by ID..."
-            aria-label="Filter discovered runs"
-          />
-        ) : null}
       </div>
+
+      {health.status === "ready" && availableRuns.length > 0 ? (
+        <RunFilterControls
+          filters={filters}
+          onChange={setFilters}
+          modelTypes={modelTypes}
+          datasets={datasets}
+          totalCount={availableRuns.length}
+          filteredCount={filteredRuns.length}
+          idPrefix="overview-runs-filter"
+        />
+      ) : null}
 
       {health.status === "loading" ? (
         <div className="alert" role="status">
@@ -103,20 +115,44 @@ export function DiscoveredRunsCard({
           <div className="alert">
             <div className="alert-title">No matching runs</div>
             <p className="alert-body">
-              No discovered runs match <code className="mono">{query}</code>.
+              No discovered runs match the active filters.
             </p>
+            <div>
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() =>
+                  setFilters({ modelType: "", dataset: "", query: "" })
+                }
+              >
+                Clear Filters
+              </button>
+            </div>
           </div>
         ) : (
           <ul className="runs-list">
             {filteredRuns.map((runId) => {
               const isSelected = selectedRunId === runId;
+              const meta = runsById.get(runId);
+              const dsLabel = meta ? getRunDatasetLabel(meta) : "";
               return (
                 <li key={runId}>
                   <Link
                     to={`/runs?run=${encodeURIComponent(runId)}`}
                     className={`run-chip-link${isSelected ? " selected" : ""}`}
+                    title={
+                      meta
+                        ? `${meta.model_type}${dsLabel ? ` · ${dsLabel}` : ""}`
+                        : runId
+                    }
                   >
-                    {runId}
+                    <span>{runId}</span>
+                    {meta ? (
+                      <span className="run-chip-meta">
+                        {meta.model_type}
+                        {dsLabel ? ` · ${dsLabel}` : ""}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );
