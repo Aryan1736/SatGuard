@@ -11,7 +11,7 @@ import re
 import time
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 
@@ -25,13 +25,21 @@ from satguard.api.schemas import (
     HealthResponse,
     RunDatasetMetadataSchema,
     RunMetadataResponse,
+    RunsListResponse,
     ScoreRequest,
     ScoreResponse,
+    TelemetryUploadResponse,
     WindowConfigSchema,
 )
 from satguard.data.ingest import DataIngestionError, load_label_records
 from satguard.data.preprocess import _validate_2d_finite
+from satguard.data.upload import (
+    MAX_UPLOAD_BYTES,
+    UploadValidationError,
+    parse_uploaded_telemetry,
+)
 from satguard.inference import ArtifactValidationError, score_channel_from_run
+from satguard.inference.artifacts import load_channel_artifacts
 
 logger = logging.getLogger("satguard.api")
 
@@ -500,11 +508,159 @@ def create_app(
 
         return ScoreResponse(run_id=payload.run_id, **result.to_dict())
 
+    @application.get("/runs", response_model=RunsListResponse)
+    def list_runs(
+        request: Request,
+        model_type: str | None = Query(
+            default=None,
+            description="Optional exact model_type filter.",
+        ),
+        dataset: str | None = Query(
+            default=None,
+            description="Optional dataset/subset filter matching dataset.subset or dataset.dataset_name.",
+        ),
+        q: str | None = Query(
+            default=None,
+            description="Optional case-insensitive substring filter on run_id, model_type, or dataset.",
+        ),
+    ) -> RunsListResponse:
+        """List metadata summaries for all valid experiment runs under runs_root."""
+        root: Path = request.app.state.runs_root
+        run_ids = _list_available_runs(root)
+        runs: list[RunMetadataResponse] = []
+        for run_id in run_ids:
+            try:
+                meta = _read_run_metadata(root, run_id)
+            except HTTPException as exc:
+                logger.warning("Skipping invalid run %r in GET /runs: %s", run_id, exc.detail)
+                continue
+
+            if model_type is not None and model_type.strip():
+                if meta.model_type != model_type.strip():
+                    continue
+            if dataset is not None and dataset.strip():
+                ds_label = meta.dataset.subset or meta.dataset.dataset_name or ""
+                if ds_label != dataset.strip():
+                    continue
+            if q is not None and q.strip():
+                needle = q.strip().lower()
+                haystack = " ".join(
+                    part
+                    for part in (
+                        meta.run_id,
+                        meta.model_type,
+                        meta.dataset.dataset_name,
+                        meta.dataset.subset,
+                    )
+                    if part
+                ).lower()
+                if needle not in haystack:
+                    continue
+            runs.append(meta)
+
+        return RunsListResponse(total_runs=len(runs), runs=runs)
+
     @application.get("/runs/{run_id}", response_model=RunMetadataResponse)
     def get_run_metadata(run_id: str, request: Request) -> RunMetadataResponse:
         """Return frontend-relevant metadata for a single saved experiment run."""
         root: Path = request.app.state.runs_root
         return _read_run_metadata(root, run_id)
+
+    @application.post("/telemetry/upload", response_model=TelemetryUploadResponse)
+    async def upload_telemetry(
+        request: Request,
+        file: UploadFile = File(...),
+        run_id: str | None = Form(default=None),
+        channel_id: str | None = Form(default=None),
+    ) -> TelemetryUploadResponse:
+        """Parse and validate a user-uploaded .npy or .csv telemetry file without persisting it."""
+        clean_run_id = run_id.strip() if run_id is not None and run_id.strip() else None
+        clean_channel_id = (
+            channel_id.strip() if channel_id is not None and channel_id.strip() else None
+        )
+        if (clean_run_id is None) != (clean_channel_id is None):
+            raise HTTPException(
+                status_code=422,
+                detail="Both run_id and channel_id must be provided together when validating against an artifact.",
+            )
+
+        raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file exceeds maximum allowed size ({MAX_UPLOAD_BYTES} bytes).",
+            )
+
+        try:
+            parsed = parse_uploaded_telemetry(file.filename, raw_bytes)
+        except UploadValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        if clean_run_id is not None and clean_channel_id is not None:
+            root: Path = request.app.state.runs_root
+            run_dir = _resolve_artifact_paths(
+                runs_root=root,
+                run_id=clean_run_id,
+                channel_id=clean_channel_id,
+            )
+            channel_dir = run_dir / "artifacts" / clean_channel_id
+            if not run_dir.is_dir() or not channel_dir.is_dir():
+                raise HTTPException(
+                    status_code=404,
+                    detail=(
+                        f"Artifacts not found for run_id={clean_run_id!r} "
+                        f"and channel_id={clean_channel_id!r}."
+                    ),
+                )
+            try:
+                artifacts = load_channel_artifacts(run_dir=run_dir, channel_id=clean_channel_id)
+            except FileNotFoundError as exc:
+                raise HTTPException(
+                    status_code=404,
+                    detail=(
+                        f"Artifacts not found for run_id={clean_run_id!r} "
+                        f"and channel_id={clean_channel_id!r}."
+                    ),
+                ) from exc
+            except ArtifactValidationError as exc:
+                raise HTTPException(
+                    status_code=500,
+                    detail=(
+                        f"Corrupt or inconsistent artifact for run_id={clean_run_id!r} "
+                        f"and channel_id={clean_channel_id!r}: {exc}"
+                    ),
+                ) from exc
+
+            if parsed.n_features != artifacts.n_features:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"Uploaded telemetry feature count ({parsed.n_features}) does not match "
+                        f"saved artifact feature count ({artifacts.n_features}) for "
+                        f"({clean_run_id!r}, {clean_channel_id!r})."
+                    ),
+                )
+            if parsed.n_timesteps < artifacts.window_config.window_length:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"Uploaded telemetry has {parsed.n_timesteps} timesteps, which is shorter "
+                        f"than required window_length={artifacts.window_config.window_length} for "
+                        f"({clean_run_id!r}, {clean_channel_id!r})."
+                    ),
+                )
+
+        return TelemetryUploadResponse(
+            filename=parsed.filename,
+            file_format=parsed.file_format,
+            run_id=clean_run_id,
+            channel_id=clean_channel_id,
+            n_timesteps=parsed.n_timesteps,
+            n_features=parsed.n_features,
+            feature_names=list(parsed.feature_names) if parsed.feature_names is not None else None,
+            timestamps=list(parsed.timestamps) if parsed.timestamps is not None else None,
+            telemetry=parsed.telemetry.tolist(),
+        )
 
     @application.get("/datasets/smap-msl/channels", response_model=DatasetChannelsResponse)
     def list_dataset_channels(

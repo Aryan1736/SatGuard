@@ -6,7 +6,13 @@ import { LandingNavbar } from "../components/landing/LandingNavbar";
 import { SiteFooter } from "../components/landing/SiteFooter";
 import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { EvaluationSummaryCard } from "../components/runs/EvaluationSummaryCard";
+import { RunFilterControls } from "../components/runs/RunFilterControls";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
+import {
+  filterRunIds,
+  useRunsMetadata,
+  type RunFilterValues,
+} from "../hooks/useRunsMetadata";
 import "../styles/landing.css";
 import "../styles/overview.css";
 import "../styles/runs.css";
@@ -38,15 +44,33 @@ export function RunsPage({ health }: RunsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlRunId = searchParams.get("run");
 
-  const availableRuns =
-    health.status === "ready" ? health.data.available_runs : [];
+  const [filters, setFilters] = useState<RunFilterValues>({
+    modelType: "",
+    dataset: "",
+    query: "",
+  });
+
+  const {
+    availableRuns,
+    runsById,
+    modelTypes,
+    datasets,
+  } = useRunsMetadata(health);
+
+  const filteredRuns = useMemo(
+    () => filterRunIds(availableRuns, runsById, filters),
+    [availableRuns, runsById, filters]
+  );
 
   const activeRunId = useMemo(() => {
     if (urlRunId) {
       return urlRunId;
     }
-    return availableRuns.length > 0 ? availableRuns[0] : null;
-  }, [urlRunId, availableRuns]);
+    if (filteredRuns.length > 0) {
+      return filteredRuns[0];
+    }
+    return null;
+  }, [urlRunId, filteredRuns]);
 
   const [runState, setRunState] = useState<RunLoadState>({
     status: "idle",
@@ -169,12 +193,16 @@ export function RunsPage({ health }: RunsPageProps) {
                 id="run-select"
                 className="field-select mono"
                 value={activeRunId ?? ""}
+                disabled={filteredRuns.length === 0 && !urlRunId}
                 onChange={(event) => selectRun(event.target.value)}
               >
-                {urlRunId && !availableRuns.includes(urlRunId) ? (
-                  <option value={urlRunId}>{urlRunId} (not in /health)</option>
+                {urlRunId && !filteredRuns.includes(urlRunId) ? (
+                  <option value={urlRunId}>{urlRunId} (selected)</option>
                 ) : null}
-                {availableRuns.map((runId) => (
+                {filteredRuns.length === 0 && !urlRunId ? (
+                  <option value="">No matching runs</option>
+                ) : null}
+                {filteredRuns.map((runId) => (
                   <option key={runId} value={runId}>
                     {runId}
                   </option>
@@ -183,6 +211,38 @@ export function RunsPage({ health }: RunsPageProps) {
             </div>
           ) : null}
         </div>
+
+        {availableRuns.length > 0 ? (
+          <RunFilterControls
+            filters={filters}
+            onChange={setFilters}
+            modelTypes={modelTypes}
+            datasets={datasets}
+            totalCount={availableRuns.length}
+            filteredCount={filteredRuns.length}
+            idPrefix="runs-page-filter"
+          />
+        ) : null}
+
+        {availableRuns.length > 0 && filteredRuns.length === 0 ? (
+          <div className="alert">
+            <div className="alert-title">No matching runs</div>
+            <p className="alert-body">
+              No runs match the active model type, dataset, or search filters.
+            </p>
+            <div>
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() =>
+                  setFilters({ modelType: "", dataset: "", query: "" })
+                }
+              >
+                Clear Filters
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {health.status === "loading" ? (
           <div className="alert" role="status">

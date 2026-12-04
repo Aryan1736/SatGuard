@@ -156,6 +156,7 @@ satguard/
 │   └── satguard/
 │       ├── data/
 │       │   ├── ingest.py
+│       │   ├── upload.py
 │       │   ├── validate.py
 │       │   └── windows.py
 │       ├── models/

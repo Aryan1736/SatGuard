@@ -17,8 +17,8 @@ Spacecraft telemetry is multivariate, imbalanced, and prone to false alarms when
 - **Leakage-Safe Data Pipeline:** Manifest-driven ingestion, validation, split-isolated scaling (fitted on training data only), and fixed-length sliding-window generation for NASA SMAP and MSL telemetry (`src/satguard/data/`).
 - **Incremental Model Suite:** Statistical baselines (`RobustZScoreBaseline`, `EWMABaseline`), classical ML (`IsolationForestBaseline`), and compact PyTorch models (`ReconstructionAutoencoder`, `ForecastingCNN`) evaluated under a unified protocol (`src/satguard/models/`, `src/satguard/training/`).
 - **Artifact-Backed Batch Inference:** Reproducible scoring, validation-selected thresholding, contiguous interval merging/filtering, and per-channel evidence attribution without retraining at request time (`src/satguard/inference/`).
-- **FastAPI Inference Service:** Read-only run discovery, manifest-validated SMAP/MSL channel & ground-truth retrieval, and `/score` batch inference (`src/satguard/api/`).
-- **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out channel telemetry scoring with visually separated model detections vs. ground-truth intervals (`/telemetry`).
+- **FastAPI Inference Service:** Read-only run discovery (`GET /health`, `GET /runs`, `GET /runs/{run_id}`), manifest-validated SMAP/MSL channel & ground-truth retrieval, validated custom `.npy`/`.csv` telemetry parsing (`POST /telemetry/upload`), and `/score` batch inference (`src/satguard/api/`).
+- **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & filterable run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out or custom-uploaded telemetry scoring with multi-feature plotting, side-by-side two-run comparison, CSV/JSON interval export, and visually separated model detections vs. ground-truth intervals (`/telemetry`).
 
 ---
 
@@ -163,10 +163,12 @@ The FastAPI service (`src/satguard/api/app.py`) validates identifiers against pa
 | Method & Path | Description |
 |---|---|
 | `GET /health` | Service status, configured `runs_root`, and list of valid `available_runs` |
+| `GET /runs` | List metadata summaries for valid runs with optional `model_type`, `dataset`, and `q` filters |
 | `GET /runs/{run_id}` | Run metadata, model type, channel list, window/threshold config, and evaluation summary |
 | `GET /datasets/smap-msl/channels?included_only=false` | Manifest-validated SMAP/MSL channels and metadata |
 | `GET /datasets/smap-msl/channels/{channel_id}/telemetry` | Held-out `test` split telemetry array for a manifest-validated channel |
 | `GET /datasets/smap-msl/channels/{channel_id}/ground-truth` | Reference anomaly intervals (or `available: false` with `reason` when excluded/ambiguous) |
+| `POST /telemetry/upload` | Parse and validate a user-uploaded `.npy` (`allow_pickle=False`) or `.csv` telemetry file |
 | `POST /score` | Score a telemetry batch against saved `(run_id, channel_id)` artifacts |
 
 ### Example Requests
@@ -255,15 +257,10 @@ docker compose up -d
 
 ---
 
-## Known Limitations & Missing UI Features
+## Known Limitations
 
 - **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis.
-- **Legacy Streamlit features not yet in React:** After retiring the legacy Streamlit dashboard, the following capabilities are not yet implemented in the React UI:
-  - Custom `.npy` / `.csv` telemetry file upload
-  - Side-by-side two-run comparison on a channel
-  - CSV / JSON export of detected anomaly intervals
-  - Simultaneous multi-feature telemetry plotting (currently overlays one selected feature at a time)
-  - Run-level filtering by model type, dataset, or search query
+- **CPU-oriented prototype:** Large custom uploads are capped (`10 MiB`, `200,000` timesteps) to keep browser and API memory bounded; custom uploads are session-scoped and never persisted to `data/` or `artifacts/`.
 
 ---
 

@@ -130,3 +130,20 @@ export interface DatasetGroundTruthResponse {
   intervals: GroundTruthIntervalSchema[];
   reason: string | null;
 }
+
+export interface RunsListResponse {
+  total_runs: number;
+  runs: RunMetadataResponse[];
+}
+
+export interface TelemetryUploadResponse {
+  filename: string;
+  file_format: string;
+  run_id: string | null;
+  channel_id: string | null;
+  n_timesteps: number;
+  n_features: number;
+  feature_names: string[] | null;
+  timestamps: TimestampValue[] | null;
+  telemetry: number[][];
+}
