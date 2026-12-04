@@ -6,7 +6,7 @@ description: "Near-black editorial space-infrastructure aesthetic with crisp hai
 
 # SatGuard Design System (`DESIGN.md`)
 
-> **Scope & Status:** Authoritative design specification for the SatGuard UI redesign on `feat/complete-ui-redesign`. Covers both the public landing page (`/`) and the research workspace (`/overview`, `/runs`, `/telemetry`). SatGuard is a research-driven prototype for NASA SMAP/MSL telemetry anomaly detection; it is **not** flight-qualified or suitable for operational spacecraft monitoring, and anomaly scores do not diagnose physical root causes.
+> **Scope & Status:** Authoritative design specification for the SatGuard React UI (`frontend/`). Covers both the public landing page (`/`) and the research workspace (`/overview`, `/runs`, `/telemetry`). SatGuard is a research-driven prototype for NASA SMAP/MSL telemetry anomaly detection; it is **not** flight-qualified or suitable for operational spacecraft monitoring, and anomaly scores do not diagnose physical root causes.
 
 ---
 

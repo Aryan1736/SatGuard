@@ -121,7 +121,7 @@ The API should validate malformed input, return clear errors, and log relevant i
 
 ### 3.8 Dashboard
 
-The Streamlit dashboard (`app/`) is a presentation and exploration layer, not a separate source of model logic. It should show:
+The React + Vite + TypeScript frontend (`frontend/`) is the primary presentation and exploration layer, not a separate source of model logic. It is a browser-based client over the FastAPI inference API (`GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. It should show:
 
 1. observed telemetry;
 2. detected anomaly intervals;
@@ -131,7 +131,7 @@ The Streamlit dashboard (`app/`) is a presentation and exploration layer, not a 
 
 False positives and missed events should be inspectable. Any synthetic or illustrative data must be clearly labeled.
 
-An optional React + Vite + TypeScript frontend (`frontend/`) is also implemented as a browser-based client over the FastAPI inference API (`GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. It provides a responsive app shell, centralized typed API client, live `/health` status (`/`), run metadata inspection (`/runs`), and held-out channel telemetry scoring with visually separated model detections and reference ground-truth intervals (`/telemetry`).
+*(Historical note: the earlier Streamlit dashboard under `app/` has been removed and superseded by `frontend/`.)*
 
 ## 4. Proposed Repository Layout
 
@@ -166,8 +166,7 @@ satguard/
 │       ├── evaluation/
 │       ├── inference/
 │       └── api/
-├── app/                     # Streamlit dashboard
-├── frontend/                # React + Vite + TypeScript frontend (foundation)
+├── frontend/                # React + Vite + TypeScript frontend
 ├── tests/
 ├── notebooks/                # exploration only
 ├── reports/
@@ -185,8 +184,8 @@ Planned stack:
 - scikit-learn for classical methods
 - PyTorch for neural models
 - FastAPI for inference endpoints
-- Streamlit for the dashboard
-- Matplotlib or Plotly for plots
+- React (TypeScript, Vite) for the frontend dashboard
+- Matplotlib for offline research plots
 - pytest for tests
 - YAML or another explicitly approved format for configuration
 

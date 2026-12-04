@@ -1,14 +1,94 @@
 # SatGuard
 
-SatGuard is a research-driven AI engineering prototype for spacecraft telemetry anomaly detection. It is intended for reproducible experimentation and portfolio demonstration, not for operational spacecraft monitoring or fault diagnosis.
+**Research-driven spacecraft telemetry anomaly detection prototype** combining a modular Python ML pipeline, a FastAPI inference service, and a React + TypeScript mission-control UI.
 
-## Setup
+> **Research Prototype Disclaimer:** SatGuard is developed for reproducible ML research and portfolio demonstration. It is **not** flight-qualified, **not** intended for operational spacecraft monitoring, and anomaly scores do not diagnose physical fault root causes.
+
+---
+
+## Overview
+
+Spacecraft telemetry is multivariate, imbalanced, and prone to false alarms when monitored with naive thresholds. SatGuard investigates:
+
+> *Can compact, self-supervised time-series models detect anomalous telemetry more effectively than simple statistical and classical ML baselines, especially on held-out time periods, while maintaining a manageable false-alarm rate?*
+
+### Key Capabilities
+
+- **Leakage-Safe Data Pipeline:** Manifest-driven ingestion, validation, split-isolated scaling (fitted on training data only), and fixed-length sliding-window generation for NASA SMAP and MSL telemetry (`src/satguard/data/`).
+- **Incremental Model Suite:** Statistical baselines (`RobustZScoreBaseline`, `EWMABaseline`), classical ML (`IsolationForestBaseline`), and compact PyTorch models (`ReconstructionAutoencoder`, `ForecastingCNN`) evaluated under a unified protocol (`src/satguard/models/`, `src/satguard/training/`).
+- **Artifact-Backed Batch Inference:** Reproducible scoring, validation-selected thresholding, contiguous interval merging/filtering, and per-channel evidence attribution without retraining at request time (`src/satguard/inference/`).
+- **FastAPI Inference Service:** Read-only run discovery, manifest-validated SMAP/MSL channel & ground-truth retrieval, and `/score` batch inference (`src/satguard/api/`).
+- **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out channel telemetry scoring with visually separated model detections vs. ground-truth intervals (`/telemetry`).
+
+---
+
+## Architecture
+
+All preprocessing, windowing, scoring, thresholding, and interval post-processing live in the Python backend (`satguard`), keeping the React frontend a pure presentation and exploration layer.
+
+```mermaid
+flowchart LR
+    Data["NASA SMAP/MSL Data & Manifest<br/>(data/raw, data/processed)"] --> Pipeline["Python ML Pipeline<br/>(ingest, validate, preprocess, train, eval)"]
+    Pipeline --> Artifacts["Saved Run Artifacts<br/>(artifacts/runs/<run_id>)"]
+    Artifacts --> API["FastAPI Inference API<br/>(uvicorn · :8000)"]
+    Data --> API
+    API <-->|"JSON over HTTP / Vite proxy"| UI["React + Vite Frontend<br/>(frontend/ · :5173)"]
+```
+
+### Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **ML & Data** | Python `>=3.10`, NumPy, pandas, scikit-learn, PyTorch, PyYAML |
+| **Inference API** | FastAPI, Uvicorn |
+| **Frontend** | React 19, TypeScript 5.7, Vite 6, React Router 7, Three.js (lazy-loaded 3D hero) |
+| **Testing** | pytest, httpx (backend); Vitest, Testing Library, jsdom (frontend) |
+| **Containerization** | Docker, Docker Compose (CPU-only FastAPI service) |
+
+---
+
+## Repository Structure
+
+```text
+SatGuard/
+├── AGENTS.md                 # AI development rules & research-integrity constraints
+├── ARCHITECTURE.md           # Component boundaries, data flow, and layout
+├── DATASET.md                # NASA SMAP/MSL feasibility, manifest schema, and exclusions
+├── DESIGN.md                 # Editorial deep-space UI design system specification
+├── DEVELOPMENT.md            # Branching, testing, and workflow conventions
+├── EXPERIMENTS.md            # Experiment stages (E0–E4), protocol, and run records
+├── FEATURES.md               # Prioritized feature checklist and completion status
+├── PROJECT_PLAN.md           # Research objectives, roadmap, and milestones
+├── Dockerfile                # CPU-only container image for the FastAPI API
+├── docker-compose.yml        # Local Docker Compose setup for the API service
+├── pyproject.toml            # Python package metadata and dependencies
+├── configs/                  # Experiment and leaderboard YAML configurations
+├── data/                     # Immutable raw SMAP/MSL data & processed manifest (gitignored)
+├── artifacts/                # Saved experiment runs & model artifacts (gitignored)
+├── reports/                  # Dataset feasibility, model comparison, & sensitivity reports
+├── src/satguard/             # Core Python package
+│   ├── data/                 # Ingestion, validation, manifest, preprocessing, windowing
+│   ├── models/               # Baselines, autoencoder, and 1D CNN forecaster
+│   ├── training/             # Experiment runner, leaderboard, threshold sensitivity
+│   ├── evaluation/           # Metrics and validation-only threshold selection
+│   ├── inference/            # Artifact loader, batch scoring, interval post-processing
+│   └── api/                  # FastAPI app and Pydantic schemas
+├── frontend/                 # React + TypeScript + Vite web application
+│   ├── public/models/        # NASA/JPL-Caltech SMAP .glb 3D asset (Public Domain)
+│   └── src/                  # Pages, components, typed API client, hooks, styles, tests
+└── tests/                    # Backend pytest suite
+```
+
+---
+
+## Local Setup & Running the App
 
 ### Prerequisites
 
-- Python 3.10 or newer
+- **Python:** 3.10 or newer
+- **Node.js & npm:** Node.js 20+ and npm (for the React frontend)
 
-### Create a virtual environment and install dependencies
+### 1. Backend Setup (Python + FastAPI)
 
 On Windows (PowerShell):
 
@@ -28,48 +108,17 @@ python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-### Run tests
-
-With the virtual environment activated:
-
-```bash
-pytest
-```
-
-### Run the Streamlit dashboard
-
-With the virtual environment activated and saved experiment runs under `artifacts/runs`:
-
-```bash
-streamlit run app/dashboard.py
-```
-
-Optional environment variables: `SATGUARD_RUNS_ROOT` (default `artifacts/runs`) and `SATGUARD_DATA_ROOT` (default `data/raw/smap_msl`).
-
-### Run the FastAPI inference API
-
-With the virtual environment activated:
+Start the FastAPI inference server:
 
 ```bash
 uvicorn satguard.api.app:app --host 127.0.0.1 --port 8000
 ```
 
-- **Environment variables:** `SATGUARD_RUNS_ROOT` (default `artifacts/runs`), `SATGUARD_DATA_ROOT` (default `data/raw/smap_msl`), `SATGUARD_MANIFEST_PATH` (default `data/processed/smap_msl_manifest.json`), and `SATGUARD_CORS_ORIGINS` (default `http://localhost:5173,http://127.0.0.1:5173`; credentials disabled).
-- **Endpoints:** `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/channels`, `GET /datasets/smap-msl/channels/{channel_id}/telemetry`, and `GET /datasets/smap-msl/channels/{channel_id}/ground-truth`.
+Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs`.
 
-### Run the React frontend
+### 2. Frontend Setup (React + Vite)
 
-Prerequisites: Node.js 20+ and npm.
-
-The React frontend (`frontend/`) provides a responsive mission-control dashboard shell with live `GET /health` status (`/`), run metadata inspection (`/runs` via `GET /runs/{run_id}`), and held-out channel telemetry scoring (`/telemetry` via `GET /datasets/smap-msl/*` and `POST /score`, visually separating model detections from reference ground-truth intervals). The existing Streamlit dashboard (`app/dashboard.py`) remains intact.
-
-1. Start the FastAPI inference service from the repository root (with the Python virtual environment activated):
-
-```bash
-uvicorn satguard.api.app:app --reload --port 8000
-```
-
-2. Configure and launch the React frontend:
+In a separate terminal:
 
 ```bash
 cd frontend
@@ -78,135 +127,153 @@ npm install
 npm run dev
 ```
 
-- **Default URL:** `http://localhost:5173`
-- **Backend URL configuration:** Set `VITE_API_BASE_URL` in `frontend/.env.local` (defaults to `/api`, which Vite proxies to `VITE_DEV_PROXY_TARGET`, defaulting to `http://localhost:8000`, so local development works without CORS configuration). When the backend enables CORS or sits behind a shared origin, you can set `VITE_API_BASE_URL` directly (for example, `http://localhost:8000`).
-- **Frontend checks:**
+Open `http://localhost:5173` (or `http://127.0.0.1:5173`). In Vite dev mode, `/api/*` requests are proxied to `VITE_DEV_PROXY_TARGET` (`http://localhost:8000` by default) to avoid CORS issues.
+
+---
+
+## Configuration & Data Locations
+
+### Backend Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `SATGUARD_RUNS_ROOT` | `artifacts/runs` | Directory containing saved experiment run directories |
+| `SATGUARD_DATA_ROOT` | `data/raw/smap_msl` | Directory containing raw SMAP/MSL `.npy` files and `labeled_anomalies.csv` |
+| `SATGUARD_MANIFEST_PATH` | `data/processed/smap_msl_manifest.json` | Path to the validated dataset manifest JSON |
+| `SATGUARD_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed CORS origins (`allow_credentials=False`) |
+
+### Frontend Environment Variables (`frontend/.env.local`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_API_BASE_URL` | `/api` | API base URL (`/api` for Vite dev proxy, or full backend URL) |
+| `VITE_DEV_PROXY_TARGET` | `http://localhost:8000` | Target backend URL for Vite's `/api` dev proxy |
+
+### Dataset & Model Artifacts
+
+- Raw NASA SMAP/MSL telemetry and `labeled_anomalies.csv` are expected under `data/raw/smap_msl` (see [DATASET.md](DATASET.md) for manifest generation and channel exclusions).
+- Trained run artifacts are stored under `artifacts/runs/<run_id>/` (each valid run directory contains `run_summary.json` and per-channel artifact subdirectories).
+
+---
+
+## API Overview
+
+The FastAPI service (`src/satguard/api/app.py`) validates identifiers against path traversal (`400`), missing artifacts (`404`), malformed payloads (`422`), and corrupt/inconsistent artifacts (`500`).
+
+| Method & Path | Description |
+|---|---|
+| `GET /health` | Service status, configured `runs_root`, and list of valid `available_runs` |
+| `GET /runs/{run_id}` | Run metadata, model type, channel list, window/threshold config, and evaluation summary |
+| `GET /datasets/smap-msl/channels?included_only=false` | Manifest-validated SMAP/MSL channels and metadata |
+| `GET /datasets/smap-msl/channels/{channel_id}/telemetry` | Held-out `test` split telemetry array for a manifest-validated channel |
+| `GET /datasets/smap-msl/channels/{channel_id}/ground-truth` | Reference anomaly intervals (or `available: false` with `reason` when excluded/ambiguous) |
+| `POST /score` | Score a telemetry batch against saved `(run_id, channel_id)` artifacts |
+
+### Example Requests
+
+Check API health and available runs:
 
 ```bash
-cd frontend
-npm run typecheck
+curl http://127.0.0.1:8000/health
+```
+
+Inspect run metadata:
+
+```bash
+curl http://127.0.0.1:8000/runs/e1_robust_zscore_smap52
+```
+
+Fetch held-out test telemetry and ground truth:
+
+```bash
+curl http://127.0.0.1:8000/datasets/smap-msl/channels/A-1/telemetry
+curl http://127.0.0.1:8000/datasets/smap-msl/channels/A-1/ground-truth
+```
+
+Score a telemetry batch:
+
+```bash
+curl -X POST http://127.0.0.1:8000/score \
+  -H "Content-Type: application/json" \
+  -d '{
+    "run_id": "synthetic_demo",
+    "channel_id": "SYN-1",
+    "telemetry": [[0.1, 0.2], [0.0, -0.1]],
+    "merge_gap_steps": 5,
+    "min_interval_steps": 1
+  }'
+```
+
+---
+
+## Testing & Build
+
+### Backend (from repository root)
+
+```bash
+pytest
+```
+
+### Frontend (from `frontend/`)
+
+```bash
 npm test
+npm run typecheck
 npm run build
 ```
-#### Configuration (environment variables)
 
-- `SATGUARD_RUNS_ROOT`: directory containing saved experiment runs (default: `artifacts/runs`).
-- `SATGUARD_DATA_ROOT`: directory containing raw SMAP/MSL telemetry and `labeled_anomalies.csv` (default: `data/raw/smap_msl`).
-- `SATGUARD_MANIFEST_PATH`: path to the validated dataset manifest JSON (default: `data/processed/smap_msl_manifest.json`).
-- `SATGUARD_CORS_ORIGINS`: comma-separated list of allowed CORS origins (default: `http://localhost:5173,http://127.0.0.1:5173`). Credentials (`allow_credentials`) are disabled (`False`), and wildcard origins with credentials are never used.
+---
 
-#### Endpoints
+## Docker (CPU Inference API)
 
-Existing `GET /health` and `POST /score` contracts are preserved. Read-only frontend-readiness endpoints:
-
-- `GET /runs/{run_id}` — returns frontend-relevant run metadata (`run_id`, `model_type`, `dataset`, `channel_ids`, `n_features`, `channel_feature_counts`, `window_config`, `threshold_config`, `evaluation_summary`):
-
-  ```bash
-  curl http://localhost:8000/runs/e1_robust_zscore_smap52
-  ```
-
-  ```json
-  {
-    "run_id": "e1_robust_zscore_smap52",
-    "model_type": "robust_zscore",
-    "timestamp_utc": "2026-12-02T16:43:37.647030+00:00",
-    "dataset": {"dataset_name": null, "subset": "SMAP", "is_synthetic": false, "n_channels": 52},
-    "channel_ids": ["A-1", "A-2"],
-    "n_features": 25,
-    "channel_feature_counts": {"A-1": 25, "A-2": 25},
-    "window_config": {"window_length": 100, "stride": 10, "label_rule": "overlap_any"},
-    "threshold_config": {"method": "quantile", "quantile": 0.99, "target_far": 0.01, "std_multiplier": 3.0},
-    "evaluation_summary": {"n_channels": 52, "total_timesteps": 419699, "micro": {}, "macro": {}}
-  }
-  ```
-
-- `GET /datasets/smap-msl/channels?included_only=false` — lists bundled SMAP/MSL channels resolved through the validated manifest:
-
-  ```bash
-  curl "http://localhost:8000/datasets/smap-msl/channels?included_only=true"
-  ```
-
-  ```json
-  {
-    "dataset": "smap_msl",
-    "subset_policy": "smap_53",
-    "total_channels": 1,
-    "channels": [
-      {
-        "channel_id": "A-1",
-        "spacecraft": "SMAP",
-        "included": true,
-        "sample_count": 11520,
-        "has_test_data": true,
-        "has_ground_truth": true,
-        "notes": "spacecraft=SMAP; train_samples=2880, test_samples=8640, features=25"
-      }
-    ]
-  }
-  ```
-
-- `GET /datasets/smap-msl/channels/{channel_id}/telemetry` — returns read-only held-out test telemetry for a manifest-validated channel:
-
-  ```bash
-  curl http://localhost:8000/datasets/smap-msl/channels/A-1/telemetry
-  ```
-
-  ```json
-  {
-    "channel_id": "A-1",
-    "spacecraft": "SMAP",
-    "split": "test",
-    "n_timesteps": 8640,
-    "n_features": 25,
-    "telemetry": [[0.0, 0.1]]
-  }
-  ```
-
-- `GET /datasets/smap-msl/channels/{channel_id}/ground-truth` — returns read-only ground-truth anomaly intervals (or `available: false` with `reason` when labels are missing or ambiguous, e.g., `P-2` or `T-10`):
-
-  ```bash
-  curl http://localhost:8000/datasets/smap-msl/channels/A-1/ground-truth
-  ```
-
-  ```json
-  {
-    "channel_id": "A-1",
-    "spacecraft": "SMAP",
-    "available": true,
-    "num_values": 8640,
-    "intervals": [{"start_idx": 4500, "end_idx": 4700, "anomaly_class": "contextual"}],
-    "reason": null
-  }
-  ```
-
-### Run with Docker (CPU)
-
-Build and start both the FastAPI inference service and the Streamlit dashboard with Docker Compose (requires a running Docker daemon):
+Build and start the CPU-only FastAPI inference service with Docker Compose:
 
 ```bash
 docker compose build
 docker compose up -d
 ```
 
-- **Ports:** FastAPI inference API on `http://localhost:8000`, Streamlit dashboard on `http://localhost:8501`.
-- **Mounts:** `./artifacts` is mounted read-only at `/app/artifacts` (both services), and `./data` is mounted read-only at `/app/data` (dashboard). Raw datasets, `.venv`, and local artifacts are excluded from the image via `.dockerignore`.
-- **Environment variables:** `SATGUARD_RUNS_ROOT=/app/artifacts/runs` (API and dashboard) and `SATGUARD_DATA_ROOT=/app/data/raw/smap_msl` (dashboard).
-- **Health checks:**
-  - API: `curl http://localhost:8000/health` (or `GET /health`)
-  - Dashboard: `curl http://localhost:8501/_stcore/health`
+- **Port:** `http://localhost:8000`
+- **Read-only mounts:** `./artifacts:/app/artifacts:ro` and `./data:/app/data:ro`
+- **Health check:** `curl http://localhost:8000/health`
+- **Stop:** `docker compose down`
 
-Stop the services with:
+*(Note: `docker-compose.yml` packages the FastAPI backend; run the React frontend locally via `npm run dev` or serve the static `frontend/dist` build.)*
 
-```bash
-docker compose down
-```
+---
 
-## Documentation
+## Research Methodology & Reports
 
-- [AGENTS.md](AGENTS.md) — AI development rules, scope boundaries, and research-integrity requirements
-- [PROJECT_PLAN.md](PROJECT_PLAN.md) — research question, scope, and milestone plan
-- [FEATURES.md](FEATURES.md) — feature checklist, acceptance criteria, and current status
-- [DATASET.md](DATASET.md) — NASA SMAP/MSL dataset feasibility, rules, and verification status
-- [EXPERIMENTS.md](EXPERIMENTS.md) — experiment protocol, metrics, and run records
-- [ARCHITECTURE.md](ARCHITECTURE.md) — system architecture and component boundaries
-- [DEVELOPMENT.md](DEVELOPMENT.md) — Git workflow and testing conventions
+- **Protocol & Splits:** Time-ordered splits without random window shuffling; scalers and thresholds are fitted on training/validation data only, never on the test set.
+- **Metrics:** Point-wise precision/recall/F1, event-level recall, false-alarm events per 1,000 steps, and mean detection delay.
+- **Reports & Records:**
+  - [EXPERIMENTS.md](EXPERIMENTS.md) — Experiment stages (`E0`–`E4`) and recorded results
+  - [reports/dataset_feasibility.md](reports/dataset_feasibility.md) — SMAP/MSL inspection and channel exclusions
+  - [reports/model_comparison.md](reports/model_comparison.md) — Baseline vs. learned model comparison on SMAP
+  - [reports/msl_comparison.md](reports/msl_comparison.md) — Labeled MSL subset evaluation
+  - [reports/threshold_sensitivity.md](reports/threshold_sensitivity.md) — Validation threshold sensitivity analysis
+
+---
+
+## Known Limitations & Missing UI Features
+
+- **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis.
+- **Legacy Streamlit features not yet in React:** After retiring the legacy Streamlit dashboard, the following capabilities are not yet implemented in the React UI:
+  - Custom `.npy` / `.csv` telemetry file upload
+  - Side-by-side two-run comparison on a channel
+  - CSV / JSON export of detected anomaly intervals
+  - Simultaneous multi-feature telemetry plotting (currently overlays one selected feature at a time)
+  - Run-level filtering by model type, dataset, or search query
+
+---
+
+## Documentation & Contributing
+
+- [AGENTS.md](AGENTS.md) — Research-integrity rules and AI development constraints
+- [PROJECT_PLAN.md](PROJECT_PLAN.md) — Research question, roadmap, and milestones
+- [FEATURES.md](FEATURES.md) — Feature checklist, acceptance criteria, and current status
+- [DATASET.md](DATASET.md) — Dataset rules, manifest schema, and exclusions
+- [EXPERIMENTS.md](EXPERIMENTS.md) — Experiment protocol and run records
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture and component boundaries
+- [DESIGN.md](DESIGN.md) — UI design system specification
+- [DEVELOPMENT.md](DEVELOPMENT.md) — Git branching, commit conventions, and testing expectations

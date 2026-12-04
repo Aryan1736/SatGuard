@@ -8,7 +8,7 @@ SatGuard is a research-driven AI engineering prototype for detecting anomalous p
 
 **Scope:** A one-month, laptop-feasible prototype using public telemetry. SatGuard is not flight-ready and must not be presented as suitable for operational spacecraft monitoring.
 
-**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phases 0–3 (dataset feasibility, baselines, learned models, FastAPI inference service, and Streamlit dashboard) and containerization are complete. On `feat/react-frontend-foundation`, the React + Vite + TypeScript frontend (`frontend/`) and the FastAPI API-readiness routes (CORS, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`) are integrated, including Overview (`/`) status discovery, Run Inspection (`/runs`), and Telemetry & Scoring (`/telemetry`).
+**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phases 0–3 (dataset feasibility, baselines, learned models, FastAPI inference service, and dashboard/UI) and containerization are complete. The React + Vite + TypeScript frontend (`frontend/`) is the primary UI over the FastAPI API (`CORS`, `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`), providing Overview (`/overview`), Run Inspection (`/runs`), Telemetry & Scoring (`/telemetry`), and the 3D SMAP landing page (`/`). *(The legacy Streamlit dashboard has been removed.)*
 
 ## 2. Problem and Research Question
 
@@ -160,7 +160,7 @@ Show false positives and missed anomalies as well as successful detections. Do n
 
 ### Suggested stack
 
-Python, NumPy, pandas, scikit-learn, PyTorch, FastAPI, Streamlit, pytest, and Matplotlib or Plotly. Use a laptop for inspection, classical models, small CPU experiments, API, and UI. Google Colab may be used for slow deep-model training, but a GPU must not be required for end-to-end execution.
+Python, NumPy, pandas, scikit-learn, PyTorch, FastAPI, React (TypeScript, Vite), pytest, and Matplotlib. Use a laptop for inspection, classical models, small CPU experiments, API, and UI. Google Colab may be used for slow deep-model training, but a GPU must not be required for end-to-end execution.
 
 ## 9. One-Month Execution Plan
 

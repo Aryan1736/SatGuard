@@ -10,7 +10,6 @@ WORKDIR /app
 
 COPY pyproject.toml README.md ./
 COPY src ./src
-COPY app ./app
 COPY configs ./configs
 
 # Install CPU-only PyTorch first so pip install . does not pull CUDA wheels,
@@ -23,6 +22,6 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
 
 USER satguard
 
-EXPOSE 8000 8501
+EXPOSE 8000
 
 CMD ["uvicorn", "satguard.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -82,7 +82,7 @@
   - Acceptance: load a selected, versioned model artifact; return clear validation errors and avoid retraining during requests.
   - Acceptance: add API tests for valid input, invalid input, and model-loading/scoring behavior.
   - Status note (`2026-12-02`): Implemented on `feat/phase3-api` in `src/satguard/api/` (`schemas.py`, `app.py`, `__init__.py`) with tests in `tests/test_phase3_api.py` and `fastapi`/`uvicorn` (plus `httpx` in `dev`) added to `pyproject.toml`. Exposes `GET /health` and `POST /score`, delegates all preprocessing, windowing, scoring, thresholding, and interval generation to `satguard.inference.score_channel_from_run` without retraining, resolves `(run_id, channel_id)` beneath configurable `runs_root` (default `artifacts/runs`, overridable via `SATGUARD_RUNS_ROOT` or `create_app(runs_root=...)`) with path-traversal protection (`400`), validates payloads/timestamps/extra fields (`422`), maps missing (`404`) and corrupt/inconsistent (`500`) artifacts, and logs inference timing and error events.
-- [x] **Streamlit dashboard**
+- [x] **Streamlit dashboard (historical — removed, superseded by React frontend)**
   - Acceptance: allow selection of a dataset sequence/channel and display telemetry, anomaly scores, threshold, and detected intervals.
   - Acceptance: clearly distinguish ground-truth labels from model predictions and show the model/experiment version.
   - Acceptance: handle empty or unavailable data with a clear message.
@@ -107,6 +107,13 @@
   - Acceptance: build interactive `/runs` metadata inspection and `/telemetry` channel browsing + `POST /score` visualization using the integrated backend API-readiness routes.
   - Status note (`2026-12-03`): Implemented on `feat/react-frontend-foundation` in `frontend/src/pages/RunsPage.tsx`, `frontend/src/components/runs/EvaluationSummaryCard.tsx`, `frontend/src/pages/TelemetryPage.tsx`, and `frontend/src/components/telemetry/ScoreTimelineChart.tsx`. Supports `GET /runs/{run_id}` (with structured Micro/Macro evaluation summary table and collapsible raw JSON), `GET /datasets/smap-msl/channels`, `GET .../telemetry`, `GET .../ground-truth`, and `POST /score` with `merge_gap_steps` / `min_interval_steps` controls and visually separated model detections vs. reference ground-truth intervals. Live desktop (`1280x800`) and mobile (`390x844`) browser QA completed against real SMAP/MSL runs, including post-fix live browser verification on `/telemetry` (`e1_ewma_msl26` + `C-1` MSL pairing, no mismatch warning, `POST /score` `200 OK`) alongside `tsc`, `vitest`, and `vite build`.
 
+- [ ] **React UI parity gaps (capabilities from the retired Streamlit dashboard not yet implemented in React)**
+  - Custom `.npy` / `.csv` telemetry file upload
+  - Side-by-side two-run comparison on a channel
+  - CSV / JSON export of detected anomaly intervals
+  - Simultaneous multi-feature telemetry plotting (currently overlays one selected feature at a time)
+  - Run-level filtering by model type, dataset, and search query
+
 ## Out of scope for the initial prototype
 
 - Flight-qualified or safety-critical deployment.
@@ -127,4 +134,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and **Streamlit dashboard**) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and the **React frontend** which superseded the removed Streamlit dashboard) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.

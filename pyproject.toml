@@ -16,8 +16,6 @@ dependencies = [
     "pyyaml",
     "fastapi",
     "uvicorn",
-    "streamlit",
-    "plotly",
 ]
 
 [project.optional-dependencies]

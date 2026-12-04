@@ -83,8 +83,8 @@ Use the following technologies unless a documented decision changes the stack.
 | Classical ML | scikit-learn |
 | Deep learning | PyTorch |
 | Inference API | FastAPI |
-| Dashboard | Streamlit |
-| Visualization | Matplotlib or Plotly |
+| Dashboard / Frontend | React (TypeScript, Vite) |
+| Visualization | Matplotlib (offline research plots) |
 | Testing | pytest |
 | Configuration | YAML or another explicitly approved format |
 | Version control | Git and GitHub |
