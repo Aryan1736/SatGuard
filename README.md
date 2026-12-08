@@ -16,7 +16,7 @@ Spacecraft telemetry is multivariate, imbalanced, and prone to false alarms when
 
 - **Leakage-Safe Data Pipeline:** Manifest-driven ingestion, validation, split-isolated scaling (fitted on training data only), and fixed-length sliding-window generation for NASA SMAP and MSL telemetry (`src/satguard/data/`).
 - **Incremental Model Suite:** Statistical baselines (`RobustZScoreBaseline`, `EWMABaseline`), classical ML (`IsolationForestBaseline`), and compact PyTorch models (`ReconstructionAutoencoder`, `ForecastingCNN`) evaluated under a unified protocol (`src/satguard/models/`, `src/satguard/training/`).
-- **Artifact-Backed Batch Inference:** Reproducible scoring, validation-selected thresholding, contiguous interval merging/filtering, and per-channel evidence attribution without retraining at request time (`src/satguard/inference/`).
+- **Artifact-Backed Batch & Streaming Inference:** Reproducible batch scoring (`src/satguard/inference/batch.py`) and pure Python chronological streaming replay (`src/satguard/inference/streaming.py` — `StreamingTelemetrySession`), validation-selected thresholding, contiguous interval grouping, and per-channel evidence attribution without retraining (`src/satguard/inference/`).
 - **FastAPI Inference Service:** Read-only run discovery, manifest-validated SMAP/MSL channel & ground-truth retrieval, and `/score` batch inference (`src/satguard/api/`).
 - **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out channel telemetry scoring with visually separated model detections vs. ground-truth intervals (`/telemetry`).
 
@@ -255,15 +255,26 @@ docker compose up -d
 
 ---
 
-## Known Limitations & Missing UI Features
+## Known Limitations & Roadmap Priorities
 
-- **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis.
-- **Legacy Streamlit features not yet in React:** After retiring the legacy Streamlit dashboard, the following capabilities are not yet implemented in the React UI:
+### Limitations
+- **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis or root-cause analysis.
+- **Channel-evidence availability:** Per-feature channel scores are provided by `RobustZScoreBaseline`, `EWMABaseline`, `ReconstructionAutoencoder`, and `ForecastingCNN`, and are `None` for `IsolationForestBaseline`.
+- **Legacy Streamlit features not yet in React (Deferred):** After retiring the legacy Streamlit dashboard, the following UI capabilities remain deferred until core backend features stabilize:
   - Custom `.npy` / `.csv` telemetry file upload
   - Side-by-side two-run comparison on a channel
   - CSV / JSON export of detected anomaly intervals
   - Simultaneous multi-feature telemetry plotting (currently overlays one selected feature at a time)
   - Run-level filtering by model type, dataset, or search query
+
+### Revised Development Roadmap (Post-Phase 3)
+Phases 0–3 (dataset feasibility, baselines, learned models, batch inference, FastAPI service, and React workspace) and **Streaming Telemetry Simulation** (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`: `8 passed`; full suite: `85 passed, 2 skipped`) are implemented and verified. Remaining priorities focus on core capabilities before model expansion or UI polish:
+
+1. **Streaming Telemetry Simulation (*Implemented & Verified*):** Pure Python chronological replay (`StreamingTelemetrySession`) using artifact `window_length`/`stride`, provisional vs. finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (not live spacecraft connectivity; no FastAPI replay endpoints yet).
+2. **Anomaly Investigation & Evidence-Based Explanations (*Planned — Next Task*):** Structured interval evidence, context windows, ground-truth overlap, and ranked channel contributions where supported by the model.
+3. **Multichannel Anomaly Detection Investigation (*Proposed / Requiring Investigation*):** Empirical evaluation of cross-channel/cross-feature modeling vs. existing baselines under the same leakage-free splits and metrics.
+4. **Model Upgrade Review (*Deferred*):** Any new architecture (e.g., attention/Transformer) is deferred until concrete empirical limitations justify it.
+5. **UI/UX & React Parity Work (*Deferred*):** Frontend styling, parity items, and interactive streaming/investigation controls wait until core backend behavior is stable.
 
 ---
 

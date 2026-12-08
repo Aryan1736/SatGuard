@@ -107,12 +107,78 @@
   - Acceptance: build interactive `/runs` metadata inspection and `/telemetry` channel browsing + `POST /score` visualization using the integrated backend API-readiness routes.
   - Status note (`2026-12-03`): Implemented on `feat/react-frontend-foundation` in `frontend/src/pages/RunsPage.tsx`, `frontend/src/components/runs/EvaluationSummaryCard.tsx`, `frontend/src/pages/TelemetryPage.tsx`, and `frontend/src/components/telemetry/ScoreTimelineChart.tsx`. Supports `GET /runs/{run_id}` (with structured Micro/Macro evaluation summary table and collapsible raw JSON), `GET /datasets/smap-msl/channels`, `GET .../telemetry`, `GET .../ground-truth`, and `POST /score` with `merge_gap_steps` / `min_interval_steps` controls and visually separated model detections vs. reference ground-truth intervals. Live desktop (`1280x800`) and mobile (`390x844`) browser QA completed against real SMAP/MSL runs, including post-fix live browser verification on `/telemetry` (`e1_ewma_msl26` + `C-1` MSL pairing, no mismatch warning, `POST /score` `200 OK`) alongside `tsc`, `vitest`, and `vite build`.
 
-- [ ] **React UI parity gaps (capabilities from the retired Streamlit dashboard not yet implemented in React)**
+- [ ] **React UI parity gaps (capabilities from the retired Streamlit dashboard not yet implemented in React — DEFERRED)**
   - Custom `.npy` / `.csv` telemetry file upload
   - Side-by-side two-run comparison on a channel
   - CSV / JSON export of detected anomaly intervals
   - Simultaneous multi-feature telemetry plotting (currently overlays one selected feature at a time)
   - Run-level filtering by model type, dataset, and search query
+
+---
+
+## Revised Post-Phase-3 Roadmap (Current Priority Order)
+
+> **Development Decision:** Core capabilities and empirical understanding take priority over additional model architectures or UI/UX polish. Do **not** start UI redesign/parity work or add a Transformer/attention model before completing the ordered items below.
+
+### Implementation Status Summary
+
+| Category | Status | Scope in Repository |
+|---|---|---|
+| Phases 0–3 core pipeline, API, React workspace, Docker | **Implemented & verified** | Data ingestion/validation/manifest, preprocessing/windowing, `E1` (`robust_zscore`), `E1-EWMA`, `E2` (`isolation_forest`), `E3` (`reconstruction_autoencoder`), `E4` (`forecasting_cnn`), evaluation/thresholding, batch inference (`src/satguard/inference/`), FastAPI (`src/satguard/api/`), React UI (`frontend/`), `Dockerfile` / `docker-compose.yml` |
+| Per-channel anomaly evidence & React UI parity | **Partially implemented** | `AnomalyInterval.channel_scores` is populated for `E1`, `E1-EWMA`, `E3`, and `E4` (and `None` for `E2`), but there is no dedicated investigation/context-window/ground-truth-overlap explanation flow yet; React UI covers `/overview`, `/runs`, `/telemetry` without legacy Streamlit parity extras |
+| Streaming telemetry simulation | **Implemented & verified** | Pure Python `StreamingTelemetrySession` (`src/satguard/inference/streaming.py`) replaying stored telemetry chronologically with artifact `window_length`/`stride`, provisional/finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (`8` streaming tests, `85 passed, 2 skipped` full suite) |
+| Anomaly investigation & evidence-based explanations | **Planned (NEXT TASK)** | Structured interval evidence, context windows, ranked channel contributions (where supported), and ground-truth overlap |
+| Multichannel anomaly detection | **Proposed / requiring investigation** | Research investigation into cross-channel/cross-feature relationships vs. current baselines |
+| Model upgrade (e.g., attention / Transformer) | **Deferred** | Requires post-investigation evidence of a concrete limitation and a documented decision gate |
+| UI/UX & React parity work | **Deferred** | Postponed until streaming and investigation backend behavior are stable |
+
+### 1. Streaming Telemetry Simulation — **Implemented & Verified**
+
+- [x] **Implement chronological streaming telemetry simulation**
+  - **Scope & disclaimer:** Pure Python chronological replay simulator (`src/satguard/inference/streaming.py`, exported via `satguard.inference`) for stored telemetry sequences. No FastAPI replay endpoints or UI/UX controls are included, and this does **not** claim live spacecraft connectivity or real-time operations.
+  - **Public API & controls:** `StreamingConfig`, `ReplayState` (`"idle" | "running" | "paused" | "completed"`), `StreamingStepResult`, `StreamingGroundTruthComparison`, `StreamingReplaySummary`, and `StreamingTelemetrySession` (`load_sequence`, `ingest_sample`, `step`, `run`, `pause`, `resume`, `reset`, `finalize`). Calling `step()`, `run()`, or `ingest_sample()` while paused raises `RuntimeError`; `run()` stops cleanly on `pause()`, and `resume()` continues from the exact next sample.
+  - **Windowing, scoring, & timestep mapping:** Uses `artifacts.window_config.window_length` and `artifacts.window_config.stride` directly (no window emitted while `n_samples_received < window_length`; emits window `[w_start, w_start + window_length)` when `w_start % stride == 0`, without accessing future samples). Each emitted `window_score` and `window_prediction` (`> threshold`) updates all timesteps in `[w_start, w_end)` via elementwise maximum and logical-OR, matching `windows_to_timestep_predictions` and achieving exact end-of-stream parity with `score_telemetry_batch`.
+  - **Provisional vs. finalized intervals:** Reuses `build_anomaly_intervals` with `IntervalConfig(merge_gap_steps, min_interval_steps)`. Intervals shorter than `min_interval_steps` are not exposed as provisional alerts; qualifying intervals remain in `provisional_intervals` while `next_w_start <= end_idx + 1 + merge_gap_steps`, move to `finalized_intervals` once `next_w_start > end_idx + 1 + merge_gap_steps`, and all remaining qualifying intervals finalize on `finalize()` / end-of-stream.
+  - **Replay speed, validation, & ground truth:** `replay_speed` and `step_interval_seconds` control wall-clock sleep pacing in `run()` only and never alter sample order, scores, or intervals. Invalid/non-finite samples or timestamps raise `ValueError`. Optional `ground_truth_intervals` are used strictly for post-hoc evaluation (`evaluate_channel` and interval overlap counts in `StreamingReplaySummary.ground_truth_comparison`) and never influence inference.
+  - **Verification (`2026-12-08`):** `tests/test_phase4_streaming.py` (`8 passed`, covering `robust_zscore` and `isolation_forest` batch parity, startup/stride cadence, short sequences, provisional-to-finalized lifecycle, `pause`/`resume`/`reset`, `replay_speed` invariance, invalid/non-finite inputs, and ground-truth isolation); full suite `pytest -q` (`85 passed, 2 skipped`).
+
+### 2. Anomaly Investigation and Evidence-Based Explanations — **Planned (Next Implementation Task)**
+
+- [ ] **Implement anomaly investigation and evidence-based explanations**
+  - **Purpose:** Help a user inspect the quantitative model evidence behind any detected anomalous interval—without claiming physical fault diagnosis or root cause.
+  - **Expected evidence (model-agnostic structure with model-specific channel evidence):**
+    - Interval boundaries (`start_idx`, `end_idx`, and `start_timestamp`/`end_timestamp` if present) and `duration_steps`.
+    - Representative and peak anomaly scores (`max_score`, `mean_score`, or score trace), validation-selected `threshold`, `threshold_method`, and `run_id` / `model_type` / configuration provenance.
+    - A ranked list of contributing features/channels (from per-feature reconstruction error, forecast residual, or z-score/EWMA magnitude) **only** when the detector provides defensible channel-level evidence (`E1`, `E1-EWMA`, `E3`, `E4`); explicitly indicate unavailability when not supported (e.g., `IsolationForestBaseline` returns `None`).
+    - A telemetry context window before, during, and after the detected interval.
+    - Ground-truth interval overlap / label status when reference labels are available (clearly separated from model predictions).
+  - **Constraints:**
+    - Never present high channel error or correlation as proof of physical root cause.
+    - Never invent channel contributions for models that do not compute them.
+  - **Acceptance:**
+    - Investigation outputs connect directly to `AnomalyInterval`, `LoadedChannelArtifacts`, telemetry context data, and ground-truth intervals with full run provenance and explicit unavailable-evidence states.
+    - Tests verify evidence accuracy, provenance fields, unavailable-evidence handling (`E2`), and context-window boundaries.
+
+### 3. Multichannel Anomaly Detection Investigation — **Proposed / Requiring Investigation**
+
+- [ ] **Investigate multichannel anomaly detection**
+  - **Purpose:** Evaluate whether modeling cross-channel/cross-feature relationships improves detection of subtle anomalies beyond independent-channel scoring, without assuming multichannel modeling will help.
+  - **Research questions to answer:**
+    - Which current models already consume multiple features jointly (`E2`, `E3`, `E4` within a single `(T, D)` SMAP/MSL sequence) vs. scoring features independently and aggregating (`E1`, `E1-EWMA`), and how does the current per-`channel_id` pipeline handle cross-channel relationships?
+    - Does joint cross-channel/cross-feature modeling improve detection of subtle anomalies, or does it increase false positives (e.g., due to binary command columns `1..D-1`)?
+    - How do results compare fairly against existing baselines (`E1`, `E1-EWMA`, `E2`, `E3`, `E4`) under the exact same time-aware splits, eligible channels, leakage rules, and point/event/FAR/delay metrics?
+  - **Acceptance:**
+    - Documented empirical comparison under `EXPERIMENTS.md` protocol (train-only scalers, validation-only thresholds, normal-only training where applicable, computational cost, per-channel breakdown, and limitations).
+
+### 4. Model Upgrade Review — **Deferred Decision**
+
+- [ ] **Review results and decide whether a new model architecture is justified (Deferred)**
+  - A compact attention-based or Transformer-style model is **not** approved for implementation yet.
+  - Before any new architecture is scheduled, document: (a) the specific empirical limitation in current results, (b) the hypothesis being tested, (c) the baseline(s) it must beat, (d) the datasets/splits/metrics, (e) CPU/laptop compute and memory constraints, and (f) an explicit keep-or-reject decision rule.
+
+### 5. UI/UX & React Parity Work — **Deferred**
+
+- Frontend redesign, styling, layout polish, React parity gaps listed above, and any interactive UI controls for streaming or investigation are **explicitly deferred** until Features 1–3 and the core backend behavior are stable.
 
 ## Out of scope for the initial prototype
 
@@ -134,4 +200,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and the **React frontend** which superseded the removed Streamlit dashboard) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and the **React frontend** which superseded the removed Streamlit dashboard), and **Feature 1 (Streaming Telemetry Simulation)** in `src/satguard/inference/streaming.py` are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Under the revised post-Phase-3 roadmap, the **next implementation task is Feature 2 (Anomaly Investigation and Evidence-Based Explanations)**, followed by **Feature 3 (Multichannel Anomaly Detection Investigation)**; new model architectures (e.g., attention/Transformer) and UI/UX or React parity work are explicitly **deferred** until core capabilities and evaluation results justify them. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.

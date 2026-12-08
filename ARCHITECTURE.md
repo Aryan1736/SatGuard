@@ -133,12 +133,37 @@ False positives and missed events should be inspectable. Any synthetic or illust
 
 *(Historical note: the earlier Streamlit dashboard under `app/` has been removed and superseded by `frontend/`.)*
 
-## 4. Proposed Repository Layout
+### 3.9 Implemented: Streaming Telemetry Simulation
 
-This is a target structure, not a requirement to create every directory immediately. Adapt it to the repository's existing state and implement only the requested feature.
+> **Status: Implemented & verified (`src/satguard/inference/streaming.py`).** Pure Python chronological replay over saved artifacts; does not include FastAPI replay endpoints or claim live spacecraft connectivity.
+
+- **Public API:** `StreamingConfig`, `ReplayState`, `StreamingStepResult`, `StreamingGroundTruthComparison`, `StreamingReplaySummary`, and `StreamingTelemetrySession` (`load_sequence`, `ingest_sample`, `step`, `run`, `pause`, `resume`, `reset`, `finalize`), exported from `satguard.inference`.
+- **Reused components:** `LoadedChannelArtifacts`, `_validate_2d_finite` / `_validate_timestamps`, `TelemetryScaler.transform`, `AnomalyDetector.score_windows`, saved validation `threshold`, `build_anomaly_intervals` (`IntervalConfig`), and `evaluate_channel` (for optional ground-truth comparison).
+- **Windowing & timestep mapping:** Uses `artifacts.window_config.window_length` and `artifacts.window_config.stride` directly. No windows are emitted while `n_samples_received < window_length`; thereafter, window `[w_start, w_start + window_length)` is scored when `w_start % stride == 0` using only buffered historical samples. Each emitted `window_score` and `window_prediction` (`> threshold`) updates all timesteps in `[w_start, w_end)` via maximum / logical-OR, matching `windows_to_timestep_predictions` and yielding exact end-of-stream parity with `score_telemetry_batch`.
+- **Interval lifecycle & controls:** Reuses `build_anomaly_intervals` (`min_interval_steps` and `merge_gap_steps` applied consistently). Qualifying intervals remain in `provisional_intervals` while `next_w_start <= end_idx + 1 + merge_gap_steps`, move to `finalized_intervals` once `next_w_start > end_idx + 1 + merge_gap_steps`, and all remaining qualifying intervals finalize on `finalize()` / end-of-stream. `pause()`/`resume()`/`reset()` preserve determinism (`step()`/`run()`/`ingest_sample()` raise `RuntimeError` while paused); `replay_speed` and `step_interval_seconds` control wall-clock pacing in `run()` only. `ground_truth_intervals` are evaluation-only and never influence inference.
+
+### 3.10 Planned: Anomaly Investigation and Evidence-Based Explanations
+
+> **Status: Planned (next implementation task).** Builds on `AnomalyInterval`, `LoadedChannelArtifacts`, and ground-truth interval data.
+
+- **Purpose:** Provide structured, reproducible model evidence for any detected interval without claiming physical fault diagnosis or root cause.
+- **Connections to existing data structures:**
+  - **Interval & provenance:** `AnomalyInterval` (`start_idx`, `end_idx`, `duration_steps`, `start_timestamp`, `end_timestamp`, `max_score`, `mean_score`, `threshold`, `n_anomalous_windows`) paired with `LoadedChannelArtifacts` (`run_id`, `model_type`, `threshold_method`, `window_config`).
+  - **Channel-level evidence:** Ranks contributing features using `window_channel_scores` / `AnomalyInterval.channel_scores` **only** when supported by the detector (`E1`, `E1-EWMA`, `E3`, `E4`). Explicitly marks channel evidence as unavailable when `channel_scores` is `None` (e.g., `IsolationForestBaseline`).
+  - **Context & ground truth:** Extracts a pre/during/post telemetry context window around `[start_idx, end_idx]` and computes overlap with reference ground-truth intervals when available, keeping predictions and ground truth visually and structurally separate.
+
+### 3.11 Research Note: Multichannel Modeling Scope
+
+> **Status: Proposed / requiring investigation.**
+
+In the current implementation, each SMAP/MSL `channel_id` (e.g., `P-1` with `25` features or `C-1` with `55` features) is trained, scaled, and thresholded independently (`artifacts/runs/<run_id>/<channel_id>/`). Within a single `(T, D)` sequence, `E2`, `E3`, and `E4` consume all `D` features jointly while `E1` and `E1-EWMA` score each feature independently before aggregating. Cross-channel modeling across multiple `channel_id`s and systematic evaluation of cross-feature interactions are **not** yet implemented and are scoped as an empirical investigation first.
+
+## 4. Repository Layout (Actual & Planned)
+
+Actual repository layout (with planned additions noted):
 
 ```text
-satguard/
+SatGuard/
 ├── AGENTS.md
 ├── PROJECT_PLAN.md
 ├── FEATURES.md
@@ -148,29 +173,22 @@ satguard/
 ├── DEVELOPMENT.md
 ├── data/
 │   ├── raw/                 # ignored by Git; immutable source data
-│   └── processed/            # ignored generated data
-├── configs/
-│   ├── data.yaml
-│   └── model.yaml
+│   └── processed/           # ignored generated manifest
+├── artifacts/               # ignored saved runs & leaderboard
+├── configs/                 # experiment, leaderboard, and sensitivity YAMLs
 ├── src/
 │   └── satguard/
-│       ├── data/
-│       │   ├── ingest.py
-│       │   ├── validate.py
-│       │   └── windows.py
-│       ├── models/
-│       │   ├── baselines.py
-│       │   ├── autoencoder.py
-│       │   └── forecasting.py
-│       ├── training/
-│       ├── evaluation/
-│       ├── inference/
-│       └── api/
-├── frontend/                # React + Vite + TypeScript frontend
+│       ├── data/            # ingest.py, validate.py, manifest.py, preprocess.py, windows.py
+│       ├── models/          # baselines.py, autoencoder.py, forecasting.py
+│       ├── training/        # experiment.py, leaderboard.py, sensitivity.py
+│       ├── evaluation/      # metrics.py, threshold.py
+│       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py (+ planned investigation)
+│       └── api/             # app.py, schemas.py
+├── frontend/                # React + Vite + TypeScript frontend (UI/UX updates deferred)
 ├── tests/
-├── notebooks/                # exploration only
 ├── reports/
-├── scripts/
+├── Dockerfile
+├── docker-compose.yml
 ├── pyproject.toml
 └── README.md
 ```

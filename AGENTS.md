@@ -279,7 +279,9 @@ Do not automatically proceed to another feature after completing a task.
 
 ## 14. Current Project Status
 
-At the beginning of development, SatGuard is in the project initialization and documentation phase. The repository's actual contents determine which components are implemented.
+Phases 0–3 of SatGuard and **Feature 1 (Streaming Telemetry Simulation)** (`src/satguard/inference/streaming.py`) are implemented (dataset feasibility and manifest, time-aware preprocessing/windowing, `E1`/`E1-EWMA`/`E2`/`E3`/`E4` models and evaluations, batch inference, pure Python chronological streaming replay, FastAPI service, React frontend, and Docker Compose). The repository's actual contents determine which components are implemented.
+
+Under the revised post-Phase-3 roadmap (`FEATURES.md`, `PROJECT_PLAN.md`), the **next implementation task is Anomaly Investigation and Evidence-Based Explanations**, followed by **Multichannel Anomaly Detection Investigation**. UI/UX work (including React parity extras) and new model architectures (such as attention/Transformer models) are **explicitly deferred** until core capabilities and evaluation results justify them.
 
 Do not assume that a planned feature has already been developed. Before every task, inspect the current repository state and identify what already exists.
 

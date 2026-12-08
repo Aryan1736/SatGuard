@@ -16,6 +16,14 @@ from satguard.inference.intervals import (
     build_anomaly_intervals,
     postprocess_raw_intervals,
 )
+from satguard.inference.streaming import (
+    ReplayState,
+    StreamingConfig,
+    StreamingGroundTruthComparison,
+    StreamingReplaySummary,
+    StreamingStepResult,
+    StreamingTelemetrySession,
+)
 
 __all__ = [
     "AnomalyInterval",
@@ -23,6 +31,12 @@ __all__ = [
     "BatchInferenceResult",
     "IntervalConfig",
     "LoadedChannelArtifacts",
+    "ReplayState",
+    "StreamingConfig",
+    "StreamingGroundTruthComparison",
+    "StreamingReplaySummary",
+    "StreamingStepResult",
+    "StreamingTelemetrySession",
     "build_anomaly_intervals",
     "load_channel_artifacts",
     "postprocess_raw_intervals",

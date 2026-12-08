@@ -139,8 +139,14 @@ A feature is complete when:
 - it is committed and pushed on its milestone branch;
 - the completion summary states changes, verification, and known limitations.
 
-## 11. Initial Development Order
+## 11. Development Order (Initial & Post-Phase-3)
 
-Begin with dataset feasibility and inspection before model training or dashboard work. The first deliverable should document available channels, sample counts, label format and intervals, missing/invalid values, train/test boundaries, and representative plots. Use the findings to confirm the data pipeline and freeze the evaluation split before implementing baselines.
+**Initial Phase 0–3 order (completed):** Development began with dataset feasibility and inspection (`DATASET.md`, `reports/dataset_feasibility.md`), followed by time-aware preprocessing/windowing, baselines (`E1`, `E1-EWMA`, `E2`), learned models (`E3`, `E4`), batch inference, FastAPI, and the React frontend (`FEATURES.md`).
 
-Follow the milestone order in `PROJECT_PLAN.md`; do not skip ahead to neural models, deployment, or elaborate UI features before the foundational data and evaluation workflow is reliable.
+**Current post-Phase-3 development order:**
+1. **Streaming telemetry simulation (*implemented & verified*)** — pure Python `StreamingTelemetrySession` (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`) replaying stored telemetry chronologically without future leakage.
+2. **Anomaly investigation and evidence-based explanations (*next implementation task*)** — interval evidence, context windows, ground-truth overlap, and ranked channel contributions where supported.
+3. **Multichannel anomaly detection investigation** — empirical evaluation of cross-channel/cross-feature modeling against existing baselines.
+4. **Deferred decisions:** Model upgrade review (e.g., attention/Transformer) and UI/UX or React parity work are **explicitly deferred** until Steps 1–3 are completed and reviewed.
+
+Do not start UI/UX redesign, React parity extras, or new model architectures ahead of the ordered tasks above without an explicit scope decision.

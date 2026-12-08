@@ -261,6 +261,38 @@ All `27` labeled MSL channels (`55` features) were accounted for under the share
 - **`e4_forecasting_cnn_msl26` (`configs/msl_forecasting.yaml`):** Micro `P=0.135`, `R=0.562`, `F1=0.218`, `FAR=0.424`, `event_recall=0.706` (`24/34`), `event_precision=0.238`, `fa_events_per_1k=1.501`, `mean_delay=27.917` (`6/26` zero-detection channels; lowest mean detection delay among MSL models).
 - **`e1_ewma_msl26` (`configs/msl_ewma.yaml`):** Micro `P=0.136`, `R=0.497`, `F1=0.214`, `FAR=0.370` (`331.227` FP steps / 1k), `event_recall=0.676` (`23/34`), `event_precision=0.342`, `fa_events_per_1k=0.661`, `mean_delay=62.609` (`7/26` zero-detection channels; `3/26` channels with `FAR >= 0.90`).
 
+## Proposed / Requiring Investigation: Multichannel Anomaly Detection
+
+> **Status: Proposed / requiring investigation (not yet implemented).** Do not assume multichannel modeling will improve performance over independent scoring.
+
+### Current Baseline Context
+- Within each `(T, D)` SMAP/MSL channel (`D=25` for SMAP, `D=55` for MSL), `E1` (`RobustZScoreBaseline`) and `E1-EWMA` (`EWMABaseline`) score each feature independently and aggregate (`mean`/`max`), whereas `E2` (`IsolationForestBaseline`), `E3` (`ReconstructionAutoencoder`), and `E4` (`ForecastingCNN`) consume all `D` features jointly.
+- Across distinct SMAP/MSL `channel_id`s (e.g., `P-1`, `E-1`), all current models train, scale, threshold, and evaluate independently per channel.
+
+### Research Questions
+1. Can the current pipeline preserve cross-channel/cross-feature relationships without introducing train/test leakage or breaking per-channel alignment?
+2. Does joint multichannel information improve detection of subtle anomalies that are weak in individual features/channels?
+3. Does multichannel modeling introduce additional false positives (for example, from sparse binary command features `1..D-1` or non-stationary channel interactions)?
+4. How do results compare fairly against existing baselines (`E1`, `E1-EWMA`, `E2`, `E3`, `E4`) across both SMAP and MSL?
+
+### Required Evaluation Protocol
+- Use the same chronological train/validation/test splits, eligible channel sets (`52` SMAP with `D-12` excluded; `26` MSL with `T-9` excluded), and evaluation code (`src/satguard/evaluation/`).
+- Fit scalers and preprocessing parameters on training data only; keep anomalous labels out of normal-only training windows where required; tune thresholds on validation data only.
+- Report point-level (`P`, `R`, `F1`), event-level (`event_recall`, `event_precision`), false alarms (`FAR`, `fa_events_per_1k`), `mean_delay`, per-channel breakdowns, computational cost, and consistency across datasets/channels.
+- Compare directly against existing baselines, not solely against another new model.
+
+## Deferred Decision: Model Upgrade Evaluation Gate
+
+> **Status: Deferred.** A compact attention-based or Transformer-style detector is **not** approved for implementation until Features 1–3 are completed and reviewed.
+
+Before proposing or implementing any new model architecture, record a decision proposal containing:
+1. **Observed limitation:** The specific empirical gap in current `E1`–`E4` results that the model is intended to address.
+2. **Hypothesis:** Why the proposed architecture should address that gap without excessive false alarms.
+3. **Baselines to beat:** The exact existing models (`E1`, `E1-EWMA`, `E2`, `E3`, `E4`) and metrics it must outperform.
+4. **Evaluation scope:** Datasets, eligible channels, chronological splits, and threshold-selection rules.
+5. **Resource constraints:** CPU/laptop training and inference time and memory bounds.
+6. **Decision rule:** Explicit criteria for keeping or rejecting the model (a simpler improvement or no new model remains an acceptable outcome).
+
 ## Interpretation and reporting
 
 - Compare performance alongside false-alarm burden; do not optimize F1 alone.
