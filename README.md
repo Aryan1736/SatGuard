@@ -268,11 +268,11 @@ docker compose up -d
   - Run-level filtering by model type, dataset, or search query
 
 ### Revised Development Roadmap (Post-Phase 3)
-Phases 0–3 (dataset feasibility, baselines, learned models, batch inference, FastAPI service, and React workspace) and **Streaming Telemetry Simulation** (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`: `8 passed`; full suite: `85 passed, 2 skipped`) are implemented and verified. Remaining priorities focus on core capabilities before model expansion or UI polish:
+Phases 0–3 (dataset feasibility, baselines, learned models, batch inference, FastAPI service, and React workspace), **Streaming Telemetry Simulation** (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`: `8 passed`), and **Anomaly Investigation & Evidence-Based Explanations** (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`: `6 passed`; full suite: `91 passed, 2 skipped`) are implemented and verified. Remaining priorities focus on core investigation before model expansion or UI polish:
 
 1. **Streaming Telemetry Simulation (*Implemented & Verified*):** Pure Python chronological replay (`StreamingTelemetrySession`) using artifact `window_length`/`stride`, provisional vs. finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (not live spacecraft connectivity; no FastAPI replay endpoints yet).
-2. **Anomaly Investigation & Evidence-Based Explanations (*Planned — Next Task*):** Structured interval evidence, context windows, ground-truth overlap, and ranked channel contributions where supported by the model.
-3. **Multichannel Anomaly Detection Investigation (*Proposed / Requiring Investigation*):** Empirical evaluation of cross-channel/cross-feature modeling vs. existing baselines under the same leakage-free splits and metrics.
+2. **Anomaly Investigation & Evidence-Based Explanations (*Implemented & Verified*):** Pure Python interval reports (`IntervalInvestigationReport`) covering interval boundaries/scores, model/run provenance, ranked channel contributions where supported (`available=False` for `E2`), bounded raw-telemetry context windows, and evaluation-only ground-truth overlap (no physical root-cause claims; no FastAPI `/investigate` endpoint yet).
+3. **Multichannel Anomaly Detection Investigation (*Proposed / Requiring Investigation — Next Task*):** Empirical evaluation of cross-channel/cross-feature modeling vs. existing baselines under the same leakage-free splits and metrics.
 4. **Model Upgrade Review (*Deferred*):** Any new architecture (e.g., attention/Transformer) is deferred until concrete empirical limitations justify it.
 5. **UI/UX & React Parity Work (*Deferred*):** Frontend styling, parity items, and interactive streaming/investigation controls wait until core backend behavior is stable.
 

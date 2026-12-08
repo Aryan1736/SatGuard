@@ -142,15 +142,15 @@ False positives and missed events should be inspectable. Any synthetic or illust
 - **Windowing & timestep mapping:** Uses `artifacts.window_config.window_length` and `artifacts.window_config.stride` directly. No windows are emitted while `n_samples_received < window_length`; thereafter, window `[w_start, w_start + window_length)` is scored when `w_start % stride == 0` using only buffered historical samples. Each emitted `window_score` and `window_prediction` (`> threshold`) updates all timesteps in `[w_start, w_end)` via maximum / logical-OR, matching `windows_to_timestep_predictions` and yielding exact end-of-stream parity with `score_telemetry_batch`.
 - **Interval lifecycle & controls:** Reuses `build_anomaly_intervals` (`min_interval_steps` and `merge_gap_steps` applied consistently). Qualifying intervals remain in `provisional_intervals` while `next_w_start <= end_idx + 1 + merge_gap_steps`, move to `finalized_intervals` once `next_w_start > end_idx + 1 + merge_gap_steps`, and all remaining qualifying intervals finalize on `finalize()` / end-of-stream. `pause()`/`resume()`/`reset()` preserve determinism (`step()`/`run()`/`ingest_sample()` raise `RuntimeError` while paused); `replay_speed` and `step_interval_seconds` control wall-clock pacing in `run()` only. `ground_truth_intervals` are evaluation-only and never influence inference.
 
-### 3.10 Planned: Anomaly Investigation and Evidence-Based Explanations
+### 3.10 Implemented: Anomaly Investigation and Evidence-Based Explanations
 
-> **Status: Planned (next implementation task).** Builds on `AnomalyInterval`, `LoadedChannelArtifacts`, and ground-truth interval data.
+> **Status: Implemented & verified (`src/satguard/inference/investigation.py`).** Pure Python investigation layer; does not include FastAPI `/investigate` endpoints or claim physical root-cause diagnosis.
 
-- **Purpose:** Provide structured, reproducible model evidence for any detected interval without claiming physical fault diagnosis or root cause.
+- **Public API:** `InvestigationConfig` (`context_before_steps=50`, `context_after_steps=50`, `top_k_channels=5`), `ModelProvenance`, `ChannelEvidenceItem`, `ChannelEvidenceSummary`, `TelemetryContextWindow`, `GroundTruthOverlapItem`, `GroundTruthOverlapSummary`, `IntervalInvestigationReport`, `build_model_provenance`, `rank_channel_evidence`, `extract_telemetry_context`, `compute_ground_truth_overlap`, `investigate_interval`, and `investigate_inference_result`, exported from `satguard.inference`.
 - **Connections to existing data structures:**
-  - **Interval & provenance:** `AnomalyInterval` (`start_idx`, `end_idx`, `duration_steps`, `start_timestamp`, `end_timestamp`, `max_score`, `mean_score`, `threshold`, `n_anomalous_windows`) paired with `LoadedChannelArtifacts` (`run_id`, `model_type`, `threshold_method`, `window_config`).
-  - **Channel-level evidence:** Ranks contributing features using `window_channel_scores` / `AnomalyInterval.channel_scores` **only** when supported by the detector (`E1`, `E1-EWMA`, `E3`, `E4`). Explicitly marks channel evidence as unavailable when `channel_scores` is `None` (e.g., `IsolationForestBaseline`).
-  - **Context & ground truth:** Extracts a pre/during/post telemetry context window around `[start_idx, end_idx]` and computes overlap with reference ground-truth intervals when available, keeping predictions and ground truth visually and structurally separate.
+  - **Interval & provenance:** Combines `AnomalyInterval` with `LoadedChannelArtifacts` (`run_id`, `model_type`, `threshold`, `threshold_method`, `window_config`, `interval_config`, `run_config`, `timestamp_utc`) for both `BatchInferenceResult` and `StreamingReplaySummary`.
+  - **Channel-level evidence:** Deterministically ranks `AnomalyInterval.channel_scores` (`(-score, feature_index)`) using `feature_0..` defaults or validated custom names when supported (`E1`, `E1-EWMA`, `E3`, `E4`), and returns `available=False` with an explicit reason when `None` (`E2` `IsolationForestBaseline`), accompanied by `CHANNEL_EVIDENCE_DISCLAIMER`.
+  - **Context & ground truth:** Clamps raw observed telemetry, timestamps, `timestep_scores`, and `timestep_predictions` to `[0, n_timesteps - 1]`, and computes evaluation-only overlap (`sort_and_merge_intervals`, `iou`, `detection_delay_steps`) distinguishing `unavailable`, supplied empty labels, `false_positive_no_overlap`, and `true_positive_overlap`.
 
 ### 3.11 Research Note: Multichannel Modeling Scope
 
@@ -182,7 +182,7 @@ SatGuard/
 │       ├── models/          # baselines.py, autoencoder.py, forecasting.py
 │       ├── training/        # experiment.py, leaderboard.py, sensitivity.py
 │       ├── evaluation/      # metrics.py, threshold.py
-│       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py (+ planned investigation)
+│       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py, investigation.py
 │       └── api/             # app.py, schemas.py
 ├── frontend/                # React + Vite + TypeScript frontend (UI/UX updates deferred)
 ├── tests/

@@ -10,7 +10,7 @@ SatGuard is a research-driven AI engineering prototype for detecting anomalous p
 
 **Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phases 0–3 (dataset feasibility, baselines, learned models, FastAPI inference service, and React frontend) and containerization are complete. The React + Vite + TypeScript frontend (`frontend/`) is the primary UI over the FastAPI API (`CORS`, `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`), providing Overview (`/overview`), Run Inspection (`/runs`), Telemetry & Scoring (`/telemetry`), and the 3D SMAP landing page (`/`). *(The legacy Streamlit dashboard has been removed.)*
 
-**Revised post-Phase-3 direction:** Development prioritizes **core capabilities before adding new model architectures or UI/UX polish**: (1) streaming telemetry simulation (*implemented & verified* in pure Python), (2) anomaly investigation and evidence-based explanations (*next implementation task*), (3) multichannel anomaly detection investigation, (4) a deferred review of whether any model upgrade is justified, and (5) deferred UI/UX work once core backend behavior is stable.
+**Revised post-Phase-3 direction:** Development prioritizes **core capabilities before adding new model architectures or UI/UX polish**: (1) streaming telemetry simulation (*implemented & verified* in pure Python), (2) anomaly investigation and evidence-based explanations (*implemented & verified* in pure Python), (3) multichannel anomaly detection investigation (*next task*), (4) a deferred review of whether any model upgrade is justified, and (5) deferred UI/UX work once core backend behavior is stable.
 
 ## 2. Problem and Research Question
 
@@ -104,7 +104,7 @@ Compare models using the same split and evaluation code. See `EXPERIMENTS.md` fo
 
 Keep data, training, evaluation, and inference separate. Reusable logic belongs in tested modules; notebooks are for exploration.
 
-Actual repository layout (reflecting Phases 0–3 and Feature 1 streaming; planned investigation modules will be added under `src/satguard/inference/` and `src/satguard/api/` as needed):
+Actual repository layout (reflecting Phases 0–3, Feature 1 streaming, and Feature 2 investigation):
 
 ```text
 SatGuard/
@@ -206,8 +206,8 @@ With Phases 0–3 complete, the project prioritizes **features and empirical und
 
 1. **Documentation and roadmap alignment** — *Complete.*
 2. **Streaming telemetry simulation** — *Implemented & verified (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`).* Pure Python chronological replay of stored telemetry using artifact `window_length`/`stride`, provisional/finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (exact end-of-stream parity with `score_telemetry_batch`).
-3. **Anomaly investigation and evidence-based explanations** — *Planned (Next implementation task).* Structured interval evidence (boundaries, scores, threshold/run provenance, context window, ground-truth overlap, and ranked channel contributions where supported by the model—never claiming physical root-cause diagnosis).
-4. **Multichannel anomaly detection investigation** — *Proposed / requiring investigation.* Evaluate whether cross-channel or cross-feature modeling improves detection of subtle anomalies over existing baselines under the same leakage-free evaluation protocol.
+3. **Anomaly investigation and evidence-based explanations** — *Implemented & verified (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`).* Pure Python investigation reports (`IntervalInvestigationReport`) combining interval boundaries/scores, model/run provenance, deterministic ranked channel contributions where supported (`available=False` for `E2`), bounded raw-telemetry context windows, and evaluation-only ground-truth overlap (never claiming physical root-cause diagnosis).
+4. **Multichannel anomaly detection investigation** — *Proposed / requiring investigation (Next task).* Evaluate whether cross-channel or cross-feature modeling improves detection of subtle anomalies over existing baselines under the same leakage-free evaluation protocol.
 5. **Model upgrade review** — *Deferred decision.* Only after Steps 2–4 are evaluated; any attention-based or Transformer-style model requires a documented limitation in current results, explicit hypothesis, baselines to beat, datasets/splits/metrics, compute/memory constraints, and a clear keep/reject decision rule.
 6. **UI/UX and React parity work** — *Explicitly deferred.* Styling, layout polish, legacy Streamlit parity gaps, and interactive UI controls for streaming/investigation wait until core backend capabilities and behavior are stable.
 
