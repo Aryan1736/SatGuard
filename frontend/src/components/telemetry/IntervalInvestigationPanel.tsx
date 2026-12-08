@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type RefObject } from "react";
 import type { ApiError } from "../../api/client";
 import type {
   GroundTruthIntervalSchema,
@@ -22,6 +22,7 @@ export type InvestigationLoadState =
   | { status: "error"; intervalIndex: number; data: null; error: ApiError };
 
 interface IntervalInvestigationPanelProps {
+  panelRef?: RefObject<HTMLElement | null>;
   state: InvestigationLoadState;
   contextBeforeSteps: number;
   contextAfterSteps: number;
@@ -66,6 +67,7 @@ function formatClassification(classification: string): string {
 }
 
 export function IntervalInvestigationPanel({
+  panelRef,
   state,
   contextBeforeSteps,
   contextAfterSteps,
@@ -155,6 +157,8 @@ export function IntervalInvestigationPanel({
   if (state.status === "loading") {
     return (
       <section
+        ref={panelRef}
+        tabIndex={-1}
         className="card"
         aria-label="Interval investigation loading"
         role="status"
@@ -184,6 +188,8 @@ export function IntervalInvestigationPanel({
   if (state.status === "error") {
     return (
       <section
+        ref={panelRef}
+        tabIndex={-1}
         className="card"
         aria-label="Interval investigation error"
         role="alert"
@@ -226,7 +232,12 @@ export function IntervalInvestigationPanel({
   );
 
   return (
-    <section className="card" aria-labelledby="investigation-heading">
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      className="card"
+      aria-labelledby="investigation-heading"
+    >
       <div className="card-header">
         <div>
           <h2 id="investigation-heading" className="card-title">

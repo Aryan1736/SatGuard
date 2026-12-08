@@ -151,6 +151,10 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       data: null,
       error: null,
     });
+  const [investigationOrigin, setInvestigationOrigin] = useState<
+    "score" | "replay" | null
+  >(null);
+  const [investigationFocusNonce, setInvestigationFocusNonce] = useState(0);
   const [replayState, setReplayState] = useState<ReplayLoadState>({
     status: "idle",
     data: null,
@@ -161,6 +165,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
   const scoringAbortRef = useRef<AbortController | null>(null);
   const investigationGenRef = useRef(0);
   const investigationAbortRef = useRef<AbortController | null>(null);
+  const investigationPanelRef = useRef<HTMLElement | null>(null);
   const replayGenRef = useRef(0);
   const replayAbortRef = useRef<AbortController | null>(null);
 
@@ -168,6 +173,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     investigationGenRef.current += 1;
     investigationAbortRef.current?.abort();
     investigationAbortRef.current = null;
+    setInvestigationOrigin(null);
     setInvestigationState({
       status: "idle",
       intervalIndex: null,
@@ -175,6 +181,17 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       error: null,
     });
   }, []);
+
+  useEffect(() => {
+    if (investigationFocusNonce === 0) {
+      return;
+    }
+    const el = investigationPanelRef.current;
+    if (el) {
+      el.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      el.focus?.({ preventScroll: true });
+    }
+  }, [investigationFocusNonce]);
 
   const resetReplay = useCallback(() => {
     replayGenRef.current += 1;
@@ -465,8 +482,16 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
   }, []);
 
   const runInvestigation = useCallback(
-    async (intervalIndex: number) => {
-      if (scoreState.status !== "ready" || !activeTelemetryMatrix) {
+    async (intervalIndex: number, source: "score" | "replay" = "score") => {
+      const sourceData =
+        source === "replay"
+          ? replayState.status === "ready"
+            ? replayState.data
+            : null
+          : scoreState.status === "ready"
+            ? scoreState.data
+            : null;
+      if (!sourceData || !activeTelemetryMatrix) {
         return;
       }
 
@@ -477,12 +502,14 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       const isStale = () =>
         investigationGenRef.current !== requestGen || controller.signal.aborted;
 
+      setInvestigationOrigin(source);
       setInvestigationState({
         status: "loading",
         intervalIndex,
         data: null,
         error: null,
       });
+      setInvestigationFocusNonce((n) => n + 1);
 
       const includeGt =
         telemetrySource === "dataset" && includeGroundTruthInInvestigation;
@@ -490,13 +517,12 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       try {
         const response = await apiClient.investigateChannel(
           {
-            run_id: scoreState.data.run_id,
-            channel_id: scoreState.data.channel_id,
+            run_id: sourceData.run_id,
+            channel_id: sourceData.channel_id,
             telemetry: activeTelemetryMatrix.telemetry,
             timestamps: activeTelemetryMatrix.timestamps ?? undefined,
-            merge_gap_steps: scoreState.data.interval_config.merge_gap_steps,
-            min_interval_steps:
-              scoreState.data.interval_config.min_interval_steps,
+            merge_gap_steps: sourceData.interval_config.merge_gap_steps,
+            min_interval_steps: sourceData.interval_config.min_interval_steps,
             interval_index: intervalIndex,
             context_before_steps: Math.max(0, Math.floor(contextBeforeSteps)),
             context_after_steps: Math.max(0, Math.floor(contextAfterSteps)),
@@ -557,6 +583,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       contextAfterSteps,
       contextBeforeSteps,
       includeGroundTruthInInvestigation,
+      replayState,
       scoreState,
       telemetrySource,
       topKChannels,
@@ -583,6 +610,9 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     const isStale = () =>
       replayGenRef.current !== requestGen || controller.signal.aborted;
 
+    if (investigationOrigin === "replay") {
+      resetInvestigation();
+    }
     setReplayState({ status: "loading", data: null, error: null });
     const cleanMergeGap = Math.max(0, Math.floor(mergeGapSteps));
     const cleanMinInterval = Math.max(1, Math.floor(minIntervalSteps));
@@ -649,6 +679,8 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     telemetrySource,
     telemetryState,
     uploadedTelemetry,
+    investigationOrigin,
+    resetInvestigation,
   ]);
 
   const runScoring = useCallback(async () => {
@@ -1292,8 +1324,25 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                   state={replayState}
                   telemetrySeriesList={telemetrySeriesList}
                   normalizeTelemetry={normalizeTelemetry}
+                  selectedIntervalIndex={
+                    investigationOrigin === "replay"
+                      ? investigationState.intervalIndex
+                      : null
+                  }
+                  isInvestigating={
+                    investigationOrigin === "replay" &&
+                    investigationState.status === "loading"
+                  }
+                  onInvestigateInterval={(idx) =>
+                    void runInvestigation(idx, "replay")
+                  }
                   onRetry={() => void runReplay()}
-                  onClose={resetReplay}
+                  onClose={() => {
+                    resetReplay();
+                    if (investigationOrigin === "replay") {
+                      resetInvestigation();
+                    }
+                  }}
                 />
               ) : null}
 
@@ -1421,10 +1470,17 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                       score={scoreState.data}
                       title={`Model-Detected Intervals (${scoreState.data.intervals.length})`}
                       featureNames={activeTelemetryMatrix?.feature_names}
-                      selectedIntervalIndex={investigationState.intervalIndex}
-                      isInvestigating={investigationState.status === "loading"}
+                      selectedIntervalIndex={
+                        investigationOrigin === "score"
+                          ? investigationState.intervalIndex
+                          : null
+                      }
+                      isInvestigating={
+                        investigationOrigin === "score" &&
+                        investigationState.status === "loading"
+                      }
                       onInvestigateInterval={(idx) =>
-                        void runInvestigation(idx)
+                        void runInvestigation(idx, "score")
                       }
                     />
 
@@ -1479,32 +1535,38 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                       )}
                     </section>
                   </div>
-
-                  <IntervalInvestigationPanel
-                    state={investigationState}
-                    contextBeforeSteps={contextBeforeSteps}
-                    contextAfterSteps={contextAfterSteps}
-                    topKChannels={topKChannels}
-                    includeGroundTruth={
-                      telemetrySource === "dataset" &&
-                      includeGroundTruthInInvestigation
-                    }
-                    selectedFeatures={selectedFeatures}
-                    onToggleFeatureIndex={toggleFeature}
-                    onChangeContextBefore={setContextBeforeSteps}
-                    onChangeContextAfter={setContextAfterSteps}
-                    onChangeTopK={setTopKChannels}
-                    onChangeIncludeGroundTruth={
-                      setIncludeGroundTruthInInvestigation
-                    }
-                    onRefresh={() => {
-                      if (investigationState.intervalIndex !== null) {
-                        void runInvestigation(investigationState.intervalIndex);
-                      }
-                    }}
-                    onClose={resetInvestigation}
-                  />
                 </>
+              ) : null}
+
+              {mode === "single" && investigationState.status !== "idle" ? (
+                <IntervalInvestigationPanel
+                  panelRef={investigationPanelRef}
+                  state={investigationState}
+                  contextBeforeSteps={contextBeforeSteps}
+                  contextAfterSteps={contextAfterSteps}
+                  topKChannels={topKChannels}
+                  includeGroundTruth={
+                    telemetrySource === "dataset" &&
+                    includeGroundTruthInInvestigation
+                  }
+                  selectedFeatures={selectedFeatures}
+                  onToggleFeatureIndex={toggleFeature}
+                  onChangeContextBefore={setContextBeforeSteps}
+                  onChangeContextAfter={setContextAfterSteps}
+                  onChangeTopK={setTopKChannels}
+                  onChangeIncludeGroundTruth={
+                    setIncludeGroundTruthInInvestigation
+                  }
+                  onRefresh={() => {
+                    if (investigationState.intervalIndex !== null) {
+                      void runInvestigation(
+                        investigationState.intervalIndex,
+                        investigationOrigin ?? "score"
+                      );
+                    }
+                  }}
+                  onClose={resetInvestigation}
+                />
               ) : null}
             </div>
           </div>

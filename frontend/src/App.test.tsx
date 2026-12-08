@@ -2225,4 +2225,284 @@ describe("App foundation", () => {
     expect(screen.getByText("Run B Intervals (1)")).toBeInTheDocument();
     expect(screen.getAllByText(/bus_current \(f1\): 4\.8000/i)).toHaveLength(2);
   });
+
+  it("investigates a finalized replay interval without prior scoring and brings the investigation panel into view", async () => {
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    try {
+      globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/health")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                status: "ok",
+                service: "satguard-inference-api",
+                version: "0.1.0",
+                runs_root: "artifacts/runs",
+                runs_root_exists: true,
+                available_runs: ["e1_replay_inv"],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.endsWith("/runs")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                total_runs: 1,
+                runs: [
+                  {
+                    run_id: "e1_replay_inv",
+                    model_type: "robust_zscore",
+                    timestamp_utc: "2026-12-08T00:00:00Z",
+                    dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+                    channel_ids: ["A-1"],
+                    n_features: 1,
+                    channel_feature_counts: { "A-1": 1 },
+                    window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                    threshold_config: { method: "quantile", quantile: 0.99 },
+                    evaluation_summary: null,
+                  },
+                ],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.endsWith("/runs/e1_replay_inv")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                run_id: "e1_replay_inv",
+                model_type: "robust_zscore",
+                timestamp_utc: "2026-12-08T00:00:00Z",
+                dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+                channel_ids: ["A-1"],
+                n_features: 1,
+                channel_feature_counts: { "A-1": 1 },
+                window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                threshold_config: { method: "quantile", quantile: 0.99 },
+                evaluation_summary: null,
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.includes("/datasets/smap-msl/channels?")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                dataset: "smap_msl",
+                subset_policy: "smap_53",
+                total_channels: 1,
+                channels: [
+                  { channel_id: "A-1", spacecraft: "SMAP", included: true, sample_count: 4, has_test_data: true, has_ground_truth: false, notes: null },
+                ],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.endsWith("/datasets/smap-msl/channels/A-1/telemetry")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                channel_id: "A-1",
+                spacecraft: "SMAP",
+                split: "test",
+                n_timesteps: 4,
+                n_features: 1,
+                telemetry: [[0.1], [3.5], [3.2], [0.2]],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.endsWith("/stream/replay")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                run_id: "e1_replay_inv",
+                channel_id: "A-1",
+                model_type: "robust_zscore",
+                n_timesteps: 4,
+                n_features: 1,
+                n_windows: 3,
+                threshold: 2.0,
+                threshold_method: "quantile",
+                window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                interval_config: { merge_gap_steps: 2, min_interval_steps: 1 },
+                include_ground_truth: true,
+                window_scores: [0.4, 3.5, 0.5],
+                timestep_scores: [0.4, 3.5, 3.5, 0.5],
+                timestep_predictions: [false, true, true, false],
+                finalized_intervals: [
+                  {
+                    channel_id: "A-1",
+                    start_idx: 1,
+                    end_idx: 2,
+                    duration_steps: 2,
+                    max_score: 3.5,
+                    mean_score: 3.5,
+                    threshold: 2.0,
+                    n_anomalous_windows: 1,
+                    channel_scores: [3.5],
+                  },
+                ],
+                emitted_window_steps: [
+                  {
+                    sample_idx: 1,
+                    timestamp: null,
+                    window_start_idx: 0,
+                    window_end_idx: 2,
+                    window_score: 0.4,
+                    window_prediction: false,
+                    window_channel_scores: [0.4],
+                    n_provisional_intervals: 0,
+                    n_finalized_intervals: 0,
+                  },
+                  {
+                    sample_idx: 3,
+                    timestamp: null,
+                    window_start_idx: 2,
+                    window_end_idx: 4,
+                    window_score: 0.5,
+                    window_prediction: false,
+                    window_channel_scores: [0.5],
+                    n_provisional_intervals: 0,
+                    n_finalized_intervals: 1,
+                  },
+                ],
+                timestamps: null,
+                ground_truth_comparison: null,
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.endsWith("/investigate")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+          expect(body.run_id).toBe("e1_replay_inv");
+          expect(body.channel_id).toBe("A-1");
+          expect(body.merge_gap_steps).toBe(2);
+          expect(body.interval_index).toBe(0);
+
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                run_id: "e1_replay_inv",
+                channel_id: "A-1",
+                model_type: "robust_zscore",
+                n_timesteps: 4,
+                n_features: 1,
+                n_intervals: 1,
+                include_ground_truth: true,
+                investigation_config: {
+                  context_before_steps: 50,
+                  context_after_steps: 50,
+                  top_k_channels: 5,
+                },
+                reports: [
+                  {
+                    interval: {
+                      channel_id: "A-1",
+                      start_idx: 1,
+                      end_idx: 2,
+                      duration_steps: 2,
+                      max_score: 3.5,
+                      mean_score: 3.5,
+                      threshold: 2.0,
+                      n_anomalous_windows: 1,
+                      channel_scores: [3.5],
+                    },
+                    provenance: {
+                      run_id: "e1_replay_inv",
+                      channel_id: "A-1",
+                      model_type: "robust_zscore",
+                      spacecraft: "SMAP",
+                      n_features: 1,
+                      feature_indices: null,
+                      threshold: 2.0,
+                      threshold_method: "quantile",
+                      window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                      interval_config: { merge_gap_steps: 2, min_interval_steps: 1 },
+                      run_config: {},
+                    },
+                    channel_evidence: {
+                      available: true,
+                      evidence_type: "per_feature_score",
+                      unavailable_reason: null,
+                      ranked_channels: [
+                        {
+                          feature_index: 0,
+                          feature_name: "feature_0",
+                          contribution_score: 3.5,
+                          rank: 1,
+                          relative_share: 1.0,
+                        },
+                      ],
+                      disclaimer:
+                        "Channel scores reflect model anomaly contributions only and do not diagnose physical root causes.",
+                    },
+                    context_window: {
+                      context_start_idx: 0,
+                      context_end_idx: 3,
+                      interval_start_idx: 1,
+                      interval_end_idx: 2,
+                      sample_indices: [0, 1, 2, 3],
+                      timestamps: null,
+                      telemetry: [[0.1], [3.5], [3.2], [0.2]],
+                      timestep_scores: [0.4, 3.5, 3.5, 0.5],
+                      timestep_predictions: [false, true, true, false],
+                      threshold: 2.0,
+                    },
+                    ground_truth_overlap: {
+                      available: false,
+                      unavailable_reason: "Ground-truth labels unavailable.",
+                      matched_ground_truth: [],
+                      total_overlap_steps: 0,
+                      classification: "unavailable",
+                    },
+                  },
+                ],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        return Promise.reject(new Error(`Unexpected URL: ${url}`));
+      });
+
+      render(
+        <MemoryRouter initialEntries={["/telemetry"]}>
+          <App />
+        </MemoryRouter>
+      );
+
+      const replayBtn = await screen.findByRole("button", { name: "Replay Stream" });
+      await waitFor(() => expect(replayBtn).not.toBeDisabled());
+      fireEvent.click(replayBtn);
+
+      expect(await screen.findByText(/Finalized Intervals \(Pending end-of-stream\)/i)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Investigate" })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Jump to End" }));
+      expect(screen.getByText("Finalized Intervals (1)")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Investigate" }));
+      expect(await screen.findByText(/Interval Investigation: \[1, 2\]/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Inspecting" })).toBeInTheDocument();
+      expect(scrollIntoViewMock).toHaveBeenCalled();
+
+      // Closing replay also closes the replay-originated investigation panel
+      fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+      expect(screen.queryByText(/Interval Investigation: \[1, 2\]/i)).not.toBeInTheDocument();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

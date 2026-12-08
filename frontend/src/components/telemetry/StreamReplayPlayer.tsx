@@ -19,6 +19,9 @@ interface StreamReplayPlayerProps {
   state: ReplayLoadState;
   telemetrySeriesList: TelemetrySeriesItem[];
   normalizeTelemetry: boolean;
+  selectedIntervalIndex?: number | null;
+  isInvestigating?: boolean;
+  onInvestigateInterval?: (intervalIndex: number) => void;
   onRetry: () => void;
   onClose: () => void;
 }
@@ -44,6 +47,9 @@ export function StreamReplayPlayer({
   state,
   telemetrySeriesList,
   normalizeTelemetry,
+  selectedIntervalIndex = null,
+  isInvestigating = false,
+  onInvestigateInterval,
   onRetry,
   onClose,
 }: StreamReplayPlayerProps) {
@@ -408,19 +414,45 @@ export function StreamReplayPlayer({
                       <th>Steps</th>
                       <th>Max Score</th>
                       <th>Mean Score</th>
+                      {onInvestigateInterval ? <th>Action</th> : null}
                     </tr>
                   </thead>
                   <tbody>
-                    {data.finalized_intervals.map((iv, idx) => (
-                      <tr key={`${iv.start_idx}-${iv.end_idx}-${idx}`}>
-                        <td className="mono">
-                          [{iv.start_idx}, {iv.end_idx}]
-                        </td>
-                        <td className="mono">{iv.duration_steps}</td>
-                        <td className="mono">{formatScore(iv.max_score)}</td>
-                        <td className="mono">{formatScore(iv.mean_score)}</td>
-                      </tr>
-                    ))}
+                    {data.finalized_intervals.map((iv, idx) => {
+                      const isSelected = selectedIntervalIndex === idx;
+                      return (
+                        <tr
+                          key={`${iv.start_idx}-${iv.end_idx}-${idx}`}
+                          className={
+                            isSelected ? "table-row--selected" : undefined
+                          }
+                        >
+                          <td className="mono">
+                            [{iv.start_idx}, {iv.end_idx}]
+                          </td>
+                          <td className="mono">{iv.duration_steps}</td>
+                          <td className="mono">{formatScore(iv.max_score)}</td>
+                          <td className="mono">{formatScore(iv.mean_score)}</td>
+                          {onInvestigateInterval ? (
+                            <td>
+                              <button
+                                type="button"
+                                className={`btn btn--sm${isSelected ? " btn--active" : ""}`}
+                                aria-pressed={isSelected}
+                                disabled={isSelected && isInvestigating}
+                                onClick={() => onInvestigateInterval(idx)}
+                              >
+                                {isSelected
+                                  ? isInvestigating
+                                    ? "Investigating..."
+                                    : "Inspecting"
+                                  : "Investigate"}
+                              </button>
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
