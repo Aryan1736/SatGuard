@@ -279,9 +279,9 @@ Do not automatically proceed to another feature after completing a task.
 
 ## 14. Current Project Status
 
-Phases 0–3 of SatGuard, **Feature 1 (Streaming Telemetry Simulation)** (`src/satguard/inference/streaming.py`), and **Feature 2 (Anomaly Investigation and Evidence-Based Explanations)** (`src/satguard/inference/investigation.py`) are implemented (dataset feasibility and manifest, time-aware preprocessing/windowing, `E1`/`E1-EWMA`/`E2`/`E3`/`E4` models and evaluations, batch inference, pure Python chronological streaming replay, pure Python interval investigation, FastAPI service, React frontend, and Docker Compose). The repository's actual contents determine which components are implemented.
+Phases 0–3 of SatGuard, **Feature 1 (Streaming Telemetry Simulation)** (`src/satguard/inference/streaming.py`), **Feature 2 (Anomaly Investigation and Evidence-Based Explanations)** (`src/satguard/inference/investigation.py`), and **Feature 3 M1/M2 Multichannel Ablations** (`src/satguard/training/ablation.py`, `reports/multichannel_investigation.md`) are implemented (dataset feasibility and manifest, time-aware preprocessing/windowing, `E1`/`E1-EWMA`/`E2`/`E3`/`E4` models and evaluations, batch inference, pure Python chronological streaming replay, pure Python interval investigation, FastAPI service, React frontend, and Docker Compose). The repository's actual contents determine which components are implemented.
 
-Under the revised post-Phase-3 roadmap (`FEATURES.md`, `PROJECT_PLAN.md`), the **next task is Feature 3 (Multichannel Anomaly Detection Investigation)**. UI/UX work (including React parity extras) and new model architectures (such as attention/Transformer models) are **explicitly deferred** until core capabilities and evaluation results justify them.
+Under the revised post-Phase-3 roadmap (`FEATURES.md`, `PROJECT_PLAN.md`), **M3 (cross-feature modeling)**, UI/UX work (including React parity extras), and new model architectures (such as attention/Transformer models) are **explicitly deferred** until core capabilities and empirical evidence justify them.
 
 Do not assume that a planned feature has already been developed. Before every task, inspect the current repository state and identify what already exists.
 

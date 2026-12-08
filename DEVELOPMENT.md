@@ -146,7 +146,7 @@ A feature is complete when:
 **Current post-Phase-3 development order:**
 1. **Streaming telemetry simulation (*implemented & verified*)** — pure Python `StreamingTelemetrySession` (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`) replaying stored telemetry chronologically without future leakage.
 2. **Anomaly investigation and evidence-based explanations (*implemented & verified*)** — pure Python `IntervalInvestigationReport` (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`) providing provenance, ranked channel evidence where supported, bounded raw-telemetry context, and evaluation-only ground-truth overlap.
-3. **Multichannel anomaly detection investigation (*next task*)** — empirical evaluation of cross-channel/cross-feature modeling against existing baselines.
+3. **Multichannel anomaly detection investigation (*M1/M2 complete; M3 deferred*)** — `src/satguard/training/ablation.py` (`configs/multichannel_ablation.yaml`, `reports/multichannel_investigation.md`) evaluated `feature_0`-only and `channel_agg="max"` vs. baselines; M3 remains deferred.
 4. **Deferred decisions:** Model upgrade review (e.g., attention/Transformer) and UI/UX or React parity work are **explicitly deferred** until Steps 1–3 are completed and reviewed.
 
 Do not start UI/UX redesign, React parity extras, or new model architectures ahead of the ordered tasks above without an explicit scope decision.

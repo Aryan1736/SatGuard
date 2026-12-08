@@ -1,0 +1,139 @@
+# Feature 3: Reproducible M1 (feature_0-only vs all features) and M2 (channel_agg max vs mean) ablation suite.
+# Preserves EXPERIMENTS.md protocol: 80/20 chronological train_fit/val, untouched test, window_length=100, stride=10,
+# validation-only quantile=0.99 threshold, seed=42, and eligible channels (SMAP 52 excluding D-12; MSL 26 excluding T-9).
+# Note: IsolationForestBaseline (E2) does not support channel_agg and is excluded from M2.
+
+dataset_root: data/raw/smap_msl
+manifest_path: data/processed/smap_msl_manifest.json
+output_root: artifacts/runs/multichannel_ablation
+
+variants:
+  # --- SMAP (52 eligible channels, D-12 excluded) ---
+  - name: e1_smap52_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: robust_zscore
+    subset: SMAP
+    base_config_path: configs/phase1_baseline.yaml
+    exclude_channels: ["D-12"]
+    feature_indices: [0]
+
+  - name: e1_smap52_all_max
+    ablation_type: m2_channel_agg
+    model_type: robust_zscore
+    subset: SMAP
+    base_config_path: configs/phase1_baseline.yaml
+    exclude_channels: ["D-12"]
+    channel_agg: max
+
+  - name: e1_ewma_smap52_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: ewma
+    subset: SMAP
+    base_config_path: configs/phase1_ewma.yaml
+    exclude_channels: ["D-12"]
+    feature_indices: [0]
+
+  - name: e1_ewma_smap52_all_max
+    ablation_type: m2_channel_agg
+    model_type: ewma
+    subset: SMAP
+    base_config_path: configs/phase1_ewma.yaml
+    exclude_channels: ["D-12"]
+    channel_agg: max
+
+  - name: e3_smap52_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: reconstruction_autoencoder
+    subset: SMAP
+    base_config_path: configs/phase2_autoencoder.yaml
+    exclude_channels: ["D-12"]
+    feature_indices: [0]
+
+  - name: e3_smap52_all_max
+    ablation_type: m2_channel_agg
+    model_type: reconstruction_autoencoder
+    subset: SMAP
+    base_config_path: configs/phase2_autoencoder.yaml
+    exclude_channels: ["D-12"]
+    channel_agg: max
+
+  - name: e4_smap52_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: forecasting_cnn
+    subset: SMAP
+    base_config_path: configs/phase2_forecasting.yaml
+    exclude_channels: ["D-12"]
+    feature_indices: [0]
+
+  - name: e4_smap52_all_max
+    ablation_type: m2_channel_agg
+    model_type: forecasting_cnn
+    subset: SMAP
+    base_config_path: configs/phase2_forecasting.yaml
+    exclude_channels: ["D-12"]
+    channel_agg: max
+
+  # --- MSL (26 eligible channels, T-9 excluded) ---
+  - name: e1_msl26_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: robust_zscore
+    subset: MSL
+    base_config_path: configs/msl_baseline.yaml
+    exclude_channels: ["T-9"]
+    feature_indices: [0]
+
+  - name: e1_msl26_all_max
+    ablation_type: m2_channel_agg
+    model_type: robust_zscore
+    subset: MSL
+    base_config_path: configs/msl_baseline.yaml
+    exclude_channels: ["T-9"]
+    channel_agg: max
+
+  - name: e1_ewma_msl26_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: ewma
+    subset: MSL
+    base_config_path: configs/msl_ewma.yaml
+    exclude_channels: ["T-9"]
+    feature_indices: [0]
+
+  - name: e1_ewma_msl26_all_max
+    ablation_type: m2_channel_agg
+    model_type: ewma
+    subset: MSL
+    base_config_path: configs/msl_ewma.yaml
+    exclude_channels: ["T-9"]
+    channel_agg: max
+
+  - name: e3_msl26_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: reconstruction_autoencoder
+    subset: MSL
+    base_config_path: configs/msl_autoencoder.yaml
+    exclude_channels: ["T-9"]
+    feature_indices: [0]
+
+  - name: e3_msl26_all_max
+    ablation_type: m2_channel_agg
+    model_type: reconstruction_autoencoder
+    subset: MSL
+    base_config_path: configs/msl_autoencoder.yaml
+    exclude_channels: ["T-9"]
+    channel_agg: max
+
+  - name: e4_msl26_f0_mean
+    ablation_type: m1_feature_subset
+    model_type: forecasting_cnn
+    subset: MSL
+    base_config_path: configs/msl_forecasting.yaml
+    exclude_channels: ["T-9"]
+    feature_indices: [0]
+
+  - name: e4_msl26_all_max
+    ablation_type: m2_channel_agg
+    model_type: forecasting_cnn
+    subset: MSL
+    base_config_path: configs/msl_forecasting.yaml
+    exclude_channels: ["T-9"]
+    channel_agg: max
