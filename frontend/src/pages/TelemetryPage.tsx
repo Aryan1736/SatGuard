@@ -1235,8 +1235,11 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                   <div className="feature-chips-bar" role="group" aria-label="Telemetry features">
                     {Array.from({ length: featureCount }, (_, idx) => {
                       const active = selectedFeatures.includes(idx);
+                      const customName = activeTelemetryMatrix?.feature_names?.[idx];
                       const label =
-                        activeTelemetryMatrix?.feature_names?.[idx] ?? `F${idx}`;
+                        customName && customName.trim().length > 0
+                          ? `${customName} (F${idx})`
+                          : `F${idx}`;
                       return (
                         <button
                           key={idx}
@@ -1398,6 +1401,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                     <IntervalsTableCard
                       score={scoreState.data}
                       title={`Model-Detected Intervals (${scoreState.data.intervals.length})`}
+                      featureNames={activeTelemetryMatrix?.feature_names}
                       selectedIntervalIndex={investigationState.intervalIndex}
                       onInvestigateInterval={(idx) =>
                         void runInvestigation(idx)
@@ -1465,6 +1469,8 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                       telemetrySource === "dataset" &&
                       includeGroundTruthInInvestigation
                     }
+                    selectedFeatures={selectedFeatures}
+                    onToggleFeatureIndex={toggleFeature}
                     onChangeContextBefore={setContextBeforeSteps}
                     onChangeContextAfter={setContextAfterSteps}
                     onChangeTopK={setTopKChannels}

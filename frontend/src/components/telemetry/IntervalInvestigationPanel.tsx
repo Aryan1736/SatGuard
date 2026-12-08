@@ -27,6 +27,8 @@ interface IntervalInvestigationPanelProps {
   contextAfterSteps: number;
   topKChannels: number;
   includeGroundTruth: boolean;
+  selectedFeatures?: number[];
+  onToggleFeatureIndex?: (featureIndex: number) => void;
   onChangeContextBefore: (value: number) => void;
   onChangeContextAfter: (value: number) => void;
   onChangeTopK: (value: number) => void;
@@ -69,6 +71,8 @@ export function IntervalInvestigationPanel({
   contextAfterSteps,
   topKChannels,
   includeGroundTruth,
+  selectedFeatures,
+  onToggleFeatureIndex,
   onChangeContextBefore,
   onChangeContextAfter,
   onChangeTopK,
@@ -325,12 +329,12 @@ export function IntervalInvestigationPanel({
         <div className="ov-summary-cell">
           <span className="ov-kv-label">Feature Scope</span>
           <span className="ov-summary-value mono">
-            {provenance.n_features} feature
+            {provenance.n_features} scored feature
             {provenance.n_features === 1 ? "" : "s"}
           </span>
           <span className="ov-summary-meta mono">
             {provenance.feature_indices && provenance.feature_indices.length > 0
-              ? `feature_indices: [${provenance.feature_indices.join(", ")}]`
+              ? `Subset indices: [${provenance.feature_indices.join(", ")}] (feature_indices)`
               : "All input features"}
           </span>
         </div>
@@ -375,6 +379,7 @@ export function IntervalInvestigationPanel({
                   <th>Contribution Score</th>
                   <th>Relative Share</th>
                   <th>Magnitude</th>
+                  {onToggleFeatureIndex ? <th>Chart</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -387,6 +392,11 @@ export function IntervalInvestigationPanel({
                         ? (Math.abs(item.contribution_score) / maxContribution) *
                           100
                         : 0;
+                  const isPlotted =
+                    selectedFeatures?.includes(item.feature_index) ?? false;
+                  const canPlot =
+                    item.feature_index >= 0 &&
+                    item.feature_index < (ctx.telemetry[0]?.length ?? 0);
                   return (
                     <tr key={`${item.rank}-${item.feature_index}`}>
                       <td className="mono">#{item.rank}</td>
@@ -410,6 +420,21 @@ export function IntervalInvestigationPanel({
                           />
                         </div>
                       </td>
+                      {onToggleFeatureIndex ? (
+                        <td>
+                          <button
+                            type="button"
+                            className={`btn btn--sm${isPlotted ? " btn--active" : ""}`}
+                            aria-pressed={isPlotted}
+                            disabled={!canPlot}
+                            onClick={() =>
+                              onToggleFeatureIndex(item.feature_index)
+                            }
+                          >
+                            {isPlotted ? "Plotted" : "Plot"}
+                          </button>
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}

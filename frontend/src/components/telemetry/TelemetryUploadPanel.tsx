@@ -133,6 +133,19 @@ export function TelemetryUploadPanel({
               ? ` · validated against (${uploadedTelemetry.run_id}, ${uploadedTelemetry.channel_id})`
               : ""}
           </p>
+          <p className="muted-note mono" style={{ marginTop: "4px" }}>
+            {uploadedTelemetry.feature_names &&
+            uploadedTelemetry.feature_names.length > 0
+              ? `Features: ${uploadedTelemetry.feature_names
+                  .slice(0, 6)
+                  .map((name, idx) => `F${idx}: ${name}`)
+                  .join(", ")}${
+                  uploadedTelemetry.feature_names.length > 6
+                    ? `, +${uploadedTelemetry.feature_names.length - 6} more`
+                    : ""
+                }`
+              : `No header names supplied; using default feature indices (F0–F${Math.max(0, uploadedTelemetry.n_features - 1)}).`}
+          </p>
         </div>
       ) : null}
     </div>

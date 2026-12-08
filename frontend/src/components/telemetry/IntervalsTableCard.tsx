@@ -11,6 +11,7 @@ interface IntervalsTableCardProps {
   score: ScoreResponse;
   title?: string;
   headingId?: string;
+  featureNames?: string[] | null;
   selectedIntervalIndex?: number | null;
   onInvestigateInterval?: (intervalIndex: number) => void;
 }
@@ -23,7 +24,10 @@ function formatScore(value: number): string {
   return value.toFixed(4);
 }
 
-function formatTopFeatures(channelScores: number[] | null | undefined): string {
+function formatTopFeatures(
+  channelScores: number[] | null | undefined,
+  featureNames?: string[] | null
+): string {
   if (!channelScores || channelScores.length === 0) {
     return "Unavailable for this model";
   }
@@ -31,7 +35,14 @@ function formatTopFeatures(channelScores: number[] | null | undefined): string {
     .map((score, idx) => ({ idx, score }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
-    .map((item) => `f${item.idx}: ${formatScore(item.score)}`)
+    .map((item) => {
+      const customName = featureNames?.[item.idx];
+      const label =
+        customName && customName.trim().length > 0
+          ? `${customName} (f${item.idx})`
+          : `f${item.idx}`;
+      return `${label}: ${formatScore(item.score)}`;
+    })
     .join(", ");
 }
 
@@ -39,6 +50,7 @@ export function IntervalsTableCard({
   score,
   title,
   headingId,
+  featureNames = null,
   selectedIntervalIndex = null,
   onInvestigateInterval,
 }: IntervalsTableCardProps) {
@@ -157,7 +169,7 @@ export function IntervalsTableCard({
                     <td className="mono">{formatScore(iv.max_score)}</td>
                     <td className="mono">{formatScore(iv.mean_score)}</td>
                     <td className="mono">
-                      {formatTopFeatures(iv.channel_scores)}
+                      {formatTopFeatures(iv.channel_scores, featureNames)}
                     </td>
                     {onInvestigateInterval ? (
                       <td>
