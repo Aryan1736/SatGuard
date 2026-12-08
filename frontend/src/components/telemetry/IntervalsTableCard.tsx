@@ -13,6 +13,7 @@ interface IntervalsTableCardProps {
   headingId?: string;
   featureNames?: string[] | null;
   selectedIntervalIndex?: number | null;
+  isInvestigating?: boolean;
   onInvestigateInterval?: (intervalIndex: number) => void;
 }
 
@@ -52,6 +53,7 @@ export function IntervalsTableCard({
   headingId,
   featureNames = null,
   selectedIntervalIndex = null,
+  isInvestigating = false,
   onInvestigateInterval,
 }: IntervalsTableCardProps) {
   const resolvedHeadingId = headingId ?? `intervals-heading-${score.run_id}`;
@@ -177,9 +179,14 @@ export function IntervalsTableCard({
                           type="button"
                           className={`btn btn--sm${isSelected ? " btn--active" : ""}`}
                           aria-pressed={isSelected}
+                          disabled={isSelected && isInvestigating}
                           onClick={() => onInvestigateInterval(idx)}
                         >
-                          {isSelected ? "Investigating" : "Investigate"}
+                          {isSelected
+                            ? isInvestigating
+                              ? "Investigating..."
+                              : "Inspecting"
+                            : "Investigate"}
                         </button>
                       </td>
                     ) : null}

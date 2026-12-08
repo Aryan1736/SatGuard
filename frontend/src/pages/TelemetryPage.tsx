@@ -911,8 +911,12 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                       Scoring Configuration
                     </h2>
                     <p className="card-subtitle">
-                      Thresholds are fixed to each run&apos;s saved validation threshold
-                      and cannot be overridden via <code className="mono">POST /score</code>.
+                      Score telemetry (<code className="mono">POST /score</code>),
+                      replay streams chronologically (
+                      <code className="mono">POST /stream/replay</code>), and
+                      investigate detected intervals (
+                      <code className="mono">POST /investigate</code>) using each
+                      run&apos;s fixed validation threshold.
                     </p>
                   </div>
                   <div className="telemetry-source-toggles">
@@ -1403,6 +1407,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                       title={`Model-Detected Intervals (${scoreState.data.intervals.length})`}
                       featureNames={activeTelemetryMatrix?.feature_names}
                       selectedIntervalIndex={investigationState.intervalIndex}
+                      isInvestigating={investigationState.status === "loading"}
                       onInvestigateInterval={(idx) =>
                         void runInvestigation(idx)
                       }

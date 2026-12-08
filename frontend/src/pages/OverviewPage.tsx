@@ -147,20 +147,54 @@ export function OverviewPage({ health }: OverviewPageProps) {
                     </span>
                   </li>
                   <li className="contract-row">
+                    <span className="contract-endpoint">GET /runs</span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
+                  </li>
+                  <li className="contract-row">
                     <span className="contract-endpoint">
                       GET /runs/&#123;run_id&#125;
                     </span>
-                    <span className="status-pill">Typed in client</span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
                   </li>
                   <li className="contract-row">
                     <span className="contract-endpoint">
                       GET /datasets/smap-msl/channels*
                     </span>
-                    <span className="status-pill">Typed in client</span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
+                  </li>
+                  <li className="contract-row">
+                    <span className="contract-endpoint">
+                      POST /telemetry/upload
+                    </span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
                   </li>
                   <li className="contract-row">
                     <span className="contract-endpoint">POST /score</span>
-                    <span className="status-pill">Typed in client</span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
+                  </li>
+                  <li className="contract-row">
+                    <span className="contract-endpoint">POST /investigate</span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
+                  </li>
+                  <li className="contract-row">
+                    <span className="contract-endpoint">
+                      POST /stream/replay
+                    </span>
+                    <span className="status-pill status-pill--ok">
+                      Integrated
+                    </span>
                   </li>
                 </ul>
               </section>

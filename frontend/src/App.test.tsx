@@ -1451,6 +1451,7 @@ describe("App foundation", () => {
     expect(
       await screen.findByText(/Interval Investigation: \[1, 2\]/i)
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inspecting" })).toBeInTheDocument();
     expect(screen.getByText(/Subset indices: \[0\]/i)).toBeInTheDocument();
     expect(screen.getByText("feature_0")).toBeInTheDocument();
     expect(
