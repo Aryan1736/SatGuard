@@ -133,12 +133,38 @@ False positives and missed events should be inspectable. Any synthetic or illust
 
 *(Historical note: the earlier Streamlit dashboard under `app/` has been removed and superseded by `frontend/`.)*
 
-## 4. Proposed Repository Layout
+### 3.9 Implemented: Streaming Telemetry Simulation
 
-This is a target structure, not a requirement to create every directory immediately. Adapt it to the repository's existing state and implement only the requested feature.
+> **Status: Implemented & verified (`src/satguard/inference/streaming.py`, exposed via stateless `POST /stream/replay` in `src/satguard/api/app.py`).** Pure Python chronological replay over saved artifacts (with stateless HTTP replay summary support); does not include WebSockets, server-side streaming sessions, or claim live spacecraft connectivity.
+
+- **Public API:** `StreamingConfig`, `ReplayState`, `StreamingStepResult`, `StreamingGroundTruthComparison`, `StreamingReplaySummary`, and `StreamingTelemetrySession` (`load_sequence`, `ingest_sample`, `step`, `run`, `pause`, `resume`, `reset`, `finalize`), exported from `satguard.inference`.
+- **Reused components:** `LoadedChannelArtifacts`, `_validate_2d_finite` / `_validate_timestamps`, `TelemetryScaler.transform`, `AnomalyDetector.score_windows`, saved validation `threshold`, `build_anomaly_intervals` (`IntervalConfig`), and `evaluate_channel` (for optional ground-truth comparison).
+- **Windowing & timestep mapping:** Uses `artifacts.window_config.window_length` and `artifacts.window_config.stride` directly. No windows are emitted while `n_samples_received < window_length`; thereafter, window `[w_start, w_start + window_length)` is scored when `w_start % stride == 0` using only buffered historical samples. Each emitted `window_score` and `window_prediction` (`> threshold`) updates all timesteps in `[w_start, w_end)` via maximum / logical-OR, matching `windows_to_timestep_predictions` and yielding exact end-of-stream parity with `score_telemetry_batch`.
+- **Interval lifecycle & controls:** Reuses `build_anomaly_intervals` (`min_interval_steps` and `merge_gap_steps` applied consistently). Qualifying intervals remain in `provisional_intervals` while `next_w_start <= end_idx + 1 + merge_gap_steps`, move to `finalized_intervals` once `next_w_start > end_idx + 1 + merge_gap_steps`, and all remaining qualifying intervals finalize on `finalize()` / end-of-stream. `pause()`/`resume()`/`reset()` preserve determinism (`step()`/`run()`/`ingest_sample()` raise `RuntimeError` while paused); `replay_speed` and `step_interval_seconds` control wall-clock pacing in `run()` only. `ground_truth_intervals` are evaluation-only and never influence inference.
+
+### 3.10 Implemented: Anomaly Investigation and Evidence-Based Explanations
+
+> **Status: Implemented & verified (`src/satguard/inference/investigation.py`, exposed via `POST /investigate` in `src/satguard/api/app.py`).** Does not claim physical root-cause diagnosis.
+
+- **Public API:** `InvestigationConfig` (`context_before_steps=50`, `context_after_steps=50`, `top_k_channels=5`), `ModelProvenance`, `ChannelEvidenceItem`, `ChannelEvidenceSummary`, `TelemetryContextWindow`, `GroundTruthOverlapItem`, `GroundTruthOverlapSummary`, `IntervalInvestigationReport`, `build_model_provenance`, `rank_channel_evidence`, `extract_telemetry_context`, `compute_ground_truth_overlap`, `investigate_interval`, and `investigate_inference_result`, exported from `satguard.inference`.
+- **Connections to existing data structures:**
+  - **Interval & provenance:** Combines `AnomalyInterval` with `LoadedChannelArtifacts` (`run_id`, `model_type`, `threshold`, `threshold_method`, `window_config`, `interval_config`, `run_config`, `timestamp_utc`) for both `BatchInferenceResult` and `StreamingReplaySummary`.
+    - **Channel-level evidence:** Deterministically ranks `AnomalyInterval.channel_scores` (`(-score, feature_index)`) using `feature_0..` defaults or validated custom names when supported (`E1`, `E1-EWMA`, `E3`, `E4`), and returns `available=False` with an explicit reason when `None` (`E2` `IsolationForestBaseline`), accompanied by `CHANNEL_EVIDENCE_DISCLAIMER`.
+  - **Artifact-backed feature subsets (`feature_indices`):** `load_channel_artifacts` parses optional `feature_indices` from `run_summary.json` (`None` / `"all"` for full-feature runs). When `feature_indices` is set (e.g., `[0]` from M1 ablations), `select_model_features` requires full-dimensional telemetry (`25` for SMAP, `55` for MSL, or un-sliced width) and slices internally before scaling/scoring in both `score_telemetry_batch` and `StreamingTelemetrySession`, while `IntervalInvestigationReport` preserves full raw telemetry in `TelemetryContextWindow` and maps ranked `ChannelEvidenceItem` indices/names back to original source-feature indices.
+  - **Context & ground truth:** Clamps raw observed telemetry, timestamps, `timestep_scores`, and `timestep_predictions` to `[0, n_timesteps - 1]`, and computes evaluation-only overlap (`sort_and_merge_intervals`, `iou`, `detection_delay_steps`) distinguishing `unavailable`, supplied empty labels, `false_positive_no_overlap`, and `true_positive_overlap`.
+
+### 3.11 Research Note: Multichannel Modeling Scope
+
+> **Status: Proposed / requiring investigation.**
+
+In the current implementation, each SMAP/MSL `channel_id` (e.g., `P-1` with `25` features or `C-1` with `55` features) is trained, scaled, and thresholded independently (`artifacts/runs/<run_id>/<channel_id>/`). Within a single `(T, D)` sequence, `E2`, `E3`, and `E4` consume all `D` features jointly while `E1` and `E1-EWMA` score each feature independently before aggregating. Cross-channel modeling across multiple `channel_id`s and systematic evaluation of cross-feature interactions are **not** yet implemented and are scoped as an empirical investigation first.
+
+## 4. Repository Layout (Actual & Planned)
+
+Actual repository layout (with planned additions noted):
 
 ```text
-satguard/
+SatGuard/
 ├── AGENTS.md
 ├── PROJECT_PLAN.md
 ├── FEATURES.md
@@ -148,30 +174,22 @@ satguard/
 ├── DEVELOPMENT.md
 ├── data/
 │   ├── raw/                 # ignored by Git; immutable source data
-│   └── processed/            # ignored generated data
-├── configs/
-│   ├── data.yaml
-│   └── model.yaml
+│   └── processed/           # ignored generated manifest
+├── artifacts/               # ignored saved runs & leaderboard
+├── configs/                 # experiment, leaderboard, and sensitivity YAMLs
 ├── src/
 │   └── satguard/
-│       ├── data/
-│       │   ├── ingest.py
-│       │   ├── upload.py
-│       │   ├── validate.py
-│       │   └── windows.py
-│       ├── models/
-│       │   ├── baselines.py
-│       │   ├── autoencoder.py
-│       │   └── forecasting.py
-│       ├── training/
-│       ├── evaluation/
-│       ├── inference/
-│       └── api/
-├── frontend/                # React + Vite + TypeScript frontend
+│       ├── data/            # ingest.py, validate.py, manifest.py, preprocess.py, windows.py, upload.py
+│       ├── models/          # baselines.py, autoencoder.py, forecasting.py
+│       ├── training/        # experiment.py, leaderboard.py, sensitivity.py, ablation.py
+│       ├── evaluation/      # metrics.py, threshold.py
+│       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py, investigation.py
+│       └── api/             # app.py, schemas.py
+├── frontend/                # React + Vite + TypeScript frontend (further UI/UX updates deferred)
 ├── tests/
-├── notebooks/                # exploration only
 ├── reports/
-├── scripts/
+├── Dockerfile
+├── docker-compose.yml
 ├── pyproject.toml
 └── README.md
 ```

@@ -115,6 +115,60 @@
   - Run-level filtering by model type, dataset, and search query (`GET /runs` + `useRunsMetadata` + `RunFilterControls`)
   - Status note (`2026-12-04`): Completed on `feat/react-dashboard-parity`. Added `GET /runs` and `POST /telemetry/upload` (`allow_pickle=False`, `10 MiB` / `200,000` timestep caps, finite numeric validation, `python-multipart` in `pyproject.toml`), synchronized TypeScript API contracts (`types.ts`, `client.ts`), and full React UI + unit/API/UI tests across backend (`pytest`) and frontend (`tsc`, `vitest`, `vite build`).
 
+---
+
+## Revised Post-Phase-3 Roadmap (Current Priority Order)
+
+> **Development Decision:** Core capabilities and empirical understanding take priority over additional model architectures or UI/UX polish. Do **not** start UI redesign/parity work or add a Transformer/attention model before completing the ordered items below.
+
+### Implementation Status Summary
+
+| Category | Status | Scope in Repository |
+|---|---|---|
+| Phases 0–3 core pipeline, API, React workspace, Docker | **Implemented & verified** | Data ingestion/validation/manifest, preprocessing/windowing, `E1` (`robust_zscore`), `E1-EWMA`, `E2` (`isolation_forest`), `E3` (`reconstruction_autoencoder`), `E4` (`forecasting_cnn`), evaluation/thresholding, batch inference (`src/satguard/inference/`), FastAPI (`src/satguard/api/`), React UI (`frontend/`), `Dockerfile` / `docker-compose.yml` |
+| Per-channel anomaly evidence & React UI parity | **Partially implemented** | `AnomalyInterval.channel_scores` is populated for `E1`, `E1-EWMA`, `E3`, and `E4` (and `None` for `E2`), but there is no dedicated investigation/context-window/ground-truth-overlap explanation flow yet; React UI covers `/overview`, `/runs`, `/telemetry` without legacy Streamlit parity extras |
+| Streaming telemetry simulation | **Implemented & verified** | Pure Python `StreamingTelemetrySession` (`src/satguard/inference/streaming.py`) replaying stored telemetry chronologically with artifact `window_length`/`stride`, provisional/finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (`8` streaming tests, `85 passed, 2 skipped` full suite) |
+| Anomaly investigation & evidence-based explanations | **Implemented & verified** | Pure Python `src/satguard/inference/investigation.py` (`IntervalInvestigationReport`, `investigate_interval`, `investigate_inference_result`) supporting both `BatchInferenceResult` and `StreamingReplaySummary`, model/run provenance, ranked channel evidence (`top_k_channels=5` default or `None`; `available=False` for `E2`), bounded raw telemetry context windows, and evaluation-only ground-truth overlap (`6` investigation tests, `91 passed, 2 skipped` full suite) |
+| Multichannel anomaly detection (M1/M2) | **Implemented & verified (M1/M2 complete; M3 deferred)** | `src/satguard/training/ablation.py` + `configs/multichannel_ablation.yaml` (`4` ablation tests); SMAP `52` & MSL `26` M1/M2 findings in `reports/multichannel_investigation.md` (`feature_0`-only strong on SMAP, mixed on MSL; `all_max` no consistent gain; M3 deferred) |
+| Model upgrade (e.g., attention / Transformer) | **Deferred** | Requires post-investigation evidence of a concrete limitation and a documented decision gate |
+| UI/UX & React parity work | **Deferred** | Postponed until streaming and investigation backend behavior are stable |
+
+### 1. Streaming Telemetry Simulation — **Implemented & Verified**
+
+- [x] **Implement chronological streaming telemetry simulation**
+  - **Scope & disclaimer:** Pure Python chronological replay simulator (`src/satguard/inference/streaming.py`, exported via `satguard.inference`) for stored telemetry sequences. No FastAPI replay endpoints or UI/UX controls are included, and this does **not** claim live spacecraft connectivity or real-time operations.
+  - **Public API & controls:** `StreamingConfig`, `ReplayState` (`"idle" | "running" | "paused" | "completed"`), `StreamingStepResult`, `StreamingGroundTruthComparison`, `StreamingReplaySummary`, and `StreamingTelemetrySession` (`load_sequence`, `ingest_sample`, `step`, `run`, `pause`, `resume`, `reset`, `finalize`). Calling `step()`, `run()`, or `ingest_sample()` while paused raises `RuntimeError`; `run()` stops cleanly on `pause()`, and `resume()` continues from the exact next sample.
+  - **Windowing, scoring, & timestep mapping:** Uses `artifacts.window_config.window_length` and `artifacts.window_config.stride` directly (no window emitted while `n_samples_received < window_length`; emits window `[w_start, w_start + window_length)` when `w_start % stride == 0`, without accessing future samples). Each emitted `window_score` and `window_prediction` (`> threshold`) updates all timesteps in `[w_start, w_end)` via elementwise maximum and logical-OR, matching `windows_to_timestep_predictions` and achieving exact end-of-stream parity with `score_telemetry_batch`.
+  - **Provisional vs. finalized intervals:** Reuses `build_anomaly_intervals` with `IntervalConfig(merge_gap_steps, min_interval_steps)`. Intervals shorter than `min_interval_steps` are not exposed as provisional alerts; qualifying intervals remain in `provisional_intervals` while `next_w_start <= end_idx + 1 + merge_gap_steps`, move to `finalized_intervals` once `next_w_start > end_idx + 1 + merge_gap_steps`, and all remaining qualifying intervals finalize on `finalize()` / end-of-stream.
+  - **Replay speed, validation, & ground truth:** `replay_speed` and `step_interval_seconds` control wall-clock sleep pacing in `run()` only and never alter sample order, scores, or intervals. Invalid/non-finite samples or timestamps raise `ValueError`. Optional `ground_truth_intervals` are used strictly for post-hoc evaluation (`evaluate_channel` and interval overlap counts in `StreamingReplaySummary.ground_truth_comparison`) and never influence inference.
+  - **Verification (`2026-12-08`):** `tests/test_phase4_streaming.py` (`8 passed`, covering `robust_zscore` and `isolation_forest` batch parity, startup/stride cadence, short sequences, provisional-to-finalized lifecycle, `pause`/`resume`/`reset`, `replay_speed` invariance, invalid/non-finite inputs, and ground-truth isolation); full suite `pytest -q` (`85 passed, 2 skipped`).
+
+### 2. Anomaly Investigation and Evidence-Based Explanations — **Implemented & Verified**
+
+- [x] **Implement anomaly investigation and evidence-based explanations**
+  - **Scope & disclaimer:** Pure Python investigation module (`src/satguard/inference/investigation.py`, exported via `satguard.inference`) operating over `BatchInferenceResult` and `StreamingReplaySummary` without FastAPI endpoints or UI/UX changes. `CHANNEL_EVIDENCE_DISCLAIMER` explicitly states that channel scores reflect model anomaly contributions only and do **not** diagnose physical root causes.
+  - **Public API:** `InvestigationConfig` (`context_before_steps=50`, `context_after_steps=50`, `top_k_channels=5`), `ModelProvenance`, `ChannelEvidenceItem`, `ChannelEvidenceSummary`, `TelemetryContextWindow`, `GroundTruthOverlapItem`, `GroundTruthOverlapSummary`, `IntervalInvestigationReport`, `build_model_provenance`, `rank_channel_evidence`, `extract_telemetry_context`, `compute_ground_truth_overlap`, `investigate_interval`, and `investigate_inference_result`.
+  - **Channel evidence:** Ranks per-feature scores already supplied on `AnomalyInterval.channel_scores` deterministically (`(-score, feature_index)`), defaulting feature names to `feature_0`, `feature_1`, ... (or validating supplied names), computing `relative_share` when non-negative and non-zero, and returning `available=False` with an explicit reason for models without per-feature scores (`E2` `IsolationForestBaseline`).
+  - **Context & ground truth:** `TelemetryContextWindow` clamps `[start_idx - before, end_idx + after]` to `[0, n_timesteps - 1]` and aligns raw observed telemetry, sample indices, timestamps, `timestep_scores`, and `timestep_predictions`. `GroundTruthOverlapSummary` uses `sort_and_merge_intervals` for evaluation-only comparison, distinguishing `unavailable` (`None`), supplied empty labels (`()`), `false_positive_no_overlap`, and `true_positive_overlap` (with `iou` and `detection_delay_steps`) without affecting inference.
+  - **Verification (`2026-12-08`):** `tests/test_phase4_investigation.py` (`6 passed`) and full suite `pytest -q` (`91 passed, 2 skipped`).
+
+### 3. Multichannel Anomaly Detection Investigation — **M1/M2 Complete (M3 Deferred)**
+
+- [x] **Investigate multichannel anomaly detection (M1 & M2 ablations)**
+  - **Implemented & verified:** `src/satguard/training/ablation.py` (`configs/multichannel_ablation.yaml`, `tests/test_phase4_ablation.py`: `4 passed`) executed M1 (`feature_0`-only vs. all features) and M2 (`channel_agg="max"` vs. `"mean"`) for `E1`, `E1-EWMA`, `E3`, and `E4` on SMAP (`52`) and MSL (`26`) under the `EXPERIMENTS.md` protocol (`0` failures). `E2` (`IsolationForestBaseline`) was excluded from M2 because it has no `channel_agg` or `channel_scores`.
+  - **Measured findings (`reports/multichannel_investigation.md`):** On SMAP, `feature_0`-only improved micro/macro `F1` and `event_recall` across all 4 models (`E1-EWMA` `f0_mean`: `micro_f1=0.409` vs. `0.261`, `31W/4L/17T` per-channel F1). On MSL, `feature_0`-only improved `event_recall` and reduced `mean_delay` across all 4 models, while `micro_f1` and `FAR` were mixed. `channel_agg="max"` showed no consistent advantage.
+  - **Decision:** M3 (cross-feature residual modeling) and any model architecture upgrade remain **deferred** pending stronger empirical evidence.
+
+### 4. Model Upgrade Review — **Deferred Decision**
+
+- [ ] **Review results and decide whether a new model architecture is justified (Deferred)**
+  - A compact attention-based or Transformer-style model is **not** approved for implementation yet.
+  - Before any new architecture is scheduled, document: (a) the specific empirical limitation in current results, (b) the hypothesis being tested, (c) the baseline(s) it must beat, (d) the datasets/splits/metrics, (e) CPU/laptop compute and memory constraints, and (f) an explicit keep-or-reject decision rule.
+
+### 5. UI/UX & React Parity Work — **Deferred**
+
+- Frontend redesign, styling, layout polish, React parity gaps listed above, and any interactive UI controls for streaming or investigation are **explicitly deferred** until Features 1–3 and the core backend behavior are stable.
+
 ## Out of scope for the initial prototype
 
 - Flight-qualified or safety-critical deployment.
@@ -135,4 +189,4 @@ A feature may be marked complete only when:
 
 ## Current status
 
-Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), and 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and the **React frontend** which superseded the removed Streamlit dashboard) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.
+Phases 0, 1, 2 (`E3`, `E3-max`, `E4` 1D CNN forecaster, and `reports/model_comparison.md`), 3 (**Batch scoring and anomaly-interval generation**, **Inference API (FastAPI)**, and the **React frontend** which superseded the removed Streamlit dashboard), **Feature 1 (Streaming Telemetry Simulation)** in `src/satguard/inference/streaming.py`, **Feature 2 (Anomaly Investigation and Evidence-Based Explanations)** in `src/satguard/inference/investigation.py`, and **Feature 3 M1/M2 Multichannel Ablations** (`src/satguard/training/ablation.py`, `reports/multichannel_investigation.md`) are complete, along with threshold sensitivity analysis (`reports/threshold_sensitivity.md`) and labeled MSL evaluation (`reports/msl_comparison.md`, `26/27` eligible MSL channels with `T-9` excluded). **M3 (cross-feature modeling)**, new model architectures (e.g., attention/Transformer), and UI/UX or React parity work remain explicitly **deferred** pending stronger empirical justification. Update this checklist as work is implemented and verified. Keep `PROJECT_PLAN.md` as the project-level plan and `ARCHITECTURE.md` as the design reference; use this file for feature scope and acceptance criteria.

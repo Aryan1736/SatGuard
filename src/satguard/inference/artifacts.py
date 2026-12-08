@@ -37,6 +37,8 @@ class LoadedChannelArtifacts:
     detector: AnomalyDetector
     run_config: dict[str, Any]
     timestamp_utc: str | None = None
+    feature_indices: tuple[int, ...] | None = None
+    expected_input_n_features: int | None = None
 
 
 def _read_json_dict(path: Path, label: str) -> dict[str, Any]:
@@ -204,6 +206,117 @@ def _load_and_validate_detector(
     return detector
 
 
+_SMAP_MSL_FEATURE_COUNTS: dict[str, int] = {
+    "SMAP": 25,
+    "MSL": 55,
+}
+
+
+def _parse_feature_indices(
+    summary: dict[str, Any],
+    expected_n_features: int,
+    channel_id: str,
+) -> tuple[int, ...] | None:
+    """Extract and validate optional ``feature_indices`` from ``run_summary.json``."""
+    raw_indices = summary.get("config", {}).get("feature_indices")
+    if raw_indices is None:
+        ablation = summary.get("dataset", {}).get("ablation")
+        if isinstance(ablation, dict):
+            raw_indices = ablation.get("feature_indices")
+
+    if raw_indices is None or raw_indices == "all":
+        return None
+    if not isinstance(raw_indices, list) or not raw_indices:
+        raise ArtifactValidationError(
+            f"Invalid feature_indices in run_summary.json for channel {channel_id!r}: {raw_indices!r}."
+        )
+
+    cleaned: list[int] = []
+    seen: set[int] = set()
+    for idx in raw_indices:
+        if isinstance(idx, bool) or not isinstance(idx, int) or idx < 0:
+            raise ArtifactValidationError(
+                f"feature_indices must contain non-negative integers for channel {channel_id!r}, got {idx!r}."
+            )
+        if idx in seen:
+            raise ArtifactValidationError(
+                f"Duplicate feature index {idx} in feature_indices for channel {channel_id!r}."
+            )
+        seen.add(idx)
+        cleaned.append(idx)
+
+    if len(cleaned) != expected_n_features:
+        raise ArtifactValidationError(
+            f"feature_indices length ({len(cleaned)}) does not match artifact n_features "
+            f"({expected_n_features}) for channel {channel_id!r}."
+        )
+    return tuple(cleaned)
+
+
+def _resolve_expected_input_n_features(
+    summary: dict[str, Any],
+    channel_record: dict[str, Any],
+    feature_indices: tuple[int, ...] | None,
+) -> int | None:
+    """Resolve expected full-dimensional input width from reliable metadata when available."""
+    if feature_indices is None:
+        return None
+    ablation = summary.get("dataset", {}).get("ablation")
+    if isinstance(ablation, dict) and isinstance(ablation.get("source_n_features"), int):
+        val = int(ablation["source_n_features"])
+        if val > 0:
+            return val
+    dataset_name = str(summary.get("config", {}).get("dataset_name", "")).lower()
+    spacecraft = str(channel_record.get("spacecraft", "")).upper()
+    if dataset_name == "smap_msl" and spacecraft in _SMAP_MSL_FEATURE_COUNTS:
+        return _SMAP_MSL_FEATURE_COUNTS[spacecraft]
+    return None
+
+
+def select_model_features(
+    arr: np.ndarray,
+    artifacts: LoadedChannelArtifacts,
+    context: str,
+) -> np.ndarray:
+    """Validate incoming telemetry width and slice to ``artifacts.feature_indices`` when set.
+
+    When ``artifacts.feature_indices`` is ``None``, requires ``arr.shape[1] == artifacts.n_features``.
+    When ``artifacts.feature_indices`` is set, requires full-dimensional telemetry and rejects
+    pre-sliced or insufficient widths.
+    """
+    n_cols = int(arr.shape[1])
+    if artifacts.feature_indices is None:
+        if n_cols != artifacts.n_features:
+            raise ValueError(
+                f"{context} feature count ({n_cols}) does not match "
+                f"loaded artifact feature count ({artifacts.n_features})."
+            )
+        return arr
+
+    req_min = max(artifacts.feature_indices) + 1
+    if artifacts.expected_input_n_features is not None:
+        if n_cols != artifacts.expected_input_n_features:
+            raise ValueError(
+                f"{context} feature count ({n_cols}) does not match expected full-dimensional "
+                f"input width ({artifacts.expected_input_n_features}) for "
+                f"feature_indices={list(artifacts.feature_indices)}."
+            )
+    else:
+        if n_cols < req_min:
+            raise ValueError(
+                f"{context} feature count ({n_cols}) is insufficient for "
+                f"feature_indices={list(artifacts.feature_indices)} "
+                f"(requires at least {req_min} features)."
+            )
+        if n_cols == len(artifacts.feature_indices):
+            raise ValueError(
+                f"{context} appears pre-sliced ({n_cols} features); full-dimensional telemetry "
+                f"is required for feature_indices={list(artifacts.feature_indices)}."
+            )
+
+    return arr[:, list(artifacts.feature_indices)]
+
+
 def load_channel_artifacts(run_dir: str | Path, channel_id: str) -> LoadedChannelArtifacts:
     """Load and cross-validate saved experiment artifacts for ``(run_dir, channel_id)``.
 
@@ -309,6 +422,17 @@ def load_channel_artifacts(run_dir: str | Path, channel_id: str) -> LoadedChanne
         expected_window_length=window_config.window_length,
     )
 
+    feature_indices = _parse_feature_indices(
+        summary=summary,
+        expected_n_features=scaler.n_features_,
+        channel_id=channel_id,
+    )
+    expected_input_n_features = _resolve_expected_input_n_features(
+        summary=summary,
+        channel_record=channel_record,
+        feature_indices=feature_indices,
+    )
+
     return LoadedChannelArtifacts(
         run_dir=root,
         channel_id=channel_id,
@@ -331,4 +455,6 @@ def load_channel_artifacts(run_dir: str | Path, channel_id: str) -> LoadedChanne
             if summary.get("timestamp_utc") is not None
             else None
         ),
+        feature_indices=feature_indices,
+        expected_input_n_features=expected_input_n_features,
     )

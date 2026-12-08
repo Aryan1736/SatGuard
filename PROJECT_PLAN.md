@@ -8,7 +8,9 @@ SatGuard is a research-driven AI engineering prototype for detecting anomalous p
 
 **Scope:** A one-month, laptop-feasible prototype using public telemetry. SatGuard is not flight-ready and must not be presented as suitable for operational spacecraft monitoring.
 
-**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phases 0–3 (dataset feasibility, baselines, learned models, FastAPI inference service, and dashboard/UI) and containerization are complete. The React + Vite + TypeScript frontend (`frontend/`) is the primary UI over the FastAPI API (`CORS`, `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`), providing Overview (`/overview`), Run Inspection (`/runs`), Telemetry & Scoring (`/telemetry`), and the 3D SMAP landing page (`/`). *(The legacy Streamlit dashboard has been removed.)*
+**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phases 0–3 (dataset feasibility, baselines, learned models, FastAPI inference service, and React frontend) and containerization are complete. The React + Vite + TypeScript frontend (`frontend/`) is the primary UI over the FastAPI API (`CORS`, `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`), providing Overview (`/overview`), Run Inspection (`/runs`), Telemetry & Scoring (`/telemetry`), and the 3D SMAP landing page (`/`). *(The legacy Streamlit dashboard has been removed.)*
+
+**Revised post-Phase-3 direction:** Development prioritizes **core capabilities before adding new model architectures or UI/UX polish**: (1) streaming telemetry simulation (*implemented & verified*), (2) anomaly investigation and evidence-based explanations (*implemented & verified*), (3) multichannel anomaly detection investigation (*M1/M2 complete in `reports/multichannel_investigation.md`; M3 deferred*), (4) a deferred review of whether any model upgrade is justified, and (5) deferred UI/UX work once core backend behavior is stable.
 
 ## 2. Problem and Research Question
 
@@ -102,28 +104,27 @@ Compare models using the same split and evaluation code. See `EXPERIMENTS.md` fo
 
 Keep data, training, evaluation, and inference separate. Reusable logic belongs in tested modules; notebooks are for exploration.
 
-Suggested repository layout:
+Actual repository layout (reflecting Phases 0–3, Feature 1 streaming, and Feature 2 investigation):
 
 ```text
-satguard/
+SatGuard/
 ├── data/
-│   ├── raw/                 # ignored by Git
-│   └── processed/            # generated, ignored by Git
-├── configs/
-│   ├── data.yaml
-│   └── model.yaml
+│   ├── raw/                 # ignored by Git; immutable SMAP/MSL source
+│   └── processed/           # generated manifest, ignored by Git
+├── artifacts/               # saved run artifacts & leaderboard, ignored by Git
+├── configs/                 # experiment, leaderboard, and sensitivity YAMLs
 ├── src/satguard/
-│   ├── data/                # ingest, validation, windows
-│   ├── models/               # baselines, autoencoder, forecasting
-│   ├── training/
-│   ├── evaluation/
-│   ├── inference/
-│   └── api/
-├── app/                      # dashboard
-├── tests/
-├── notebooks/                 # exploration only
-├── reports/
-├── scripts/
+│   ├── data/                # ingest, validation, manifest, preprocess, windows
+│   ├── models/              # baselines, autoencoder, forecasting
+│   ├── training/            # experiment runner, leaderboard, sensitivity
+│   ├── evaluation/          # metrics, validation-only thresholding
+│   ├── inference/           # artifact loading, batch scoring, intervals
+│   └── api/                 # FastAPI app and Pydantic schemas
+├── frontend/                # React + TypeScript + Vite web app
+├── tests/                   # backend pytest suite
+├── reports/                 # feasibility, model comparison, sensitivity reports
+├── Dockerfile
+├── docker-compose.yml
 ├── pyproject.toml
 └── README.md
 ```
@@ -198,6 +199,17 @@ For the granular feature checklist, acceptance criteria, and current completion 
 - Record a short demo and prepare a concise technical report.
 
 Stretch work—second dataset, advanced model, or deployment—only after the core is complete.
+
+### Post-Phase-3 Revised Development Order (Current)
+
+With Phases 0–3 complete, the project prioritizes **features and empirical understanding before adding new model architectures or UI/UX polish**:
+
+1. **Documentation and roadmap alignment** — *Complete.*
+2. **Streaming telemetry simulation** — *Implemented & verified (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`).* Pure Python chronological replay of stored telemetry using artifact `window_length`/`stride`, provisional/finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (exact end-of-stream parity with `score_telemetry_batch`).
+3. **Anomaly investigation and evidence-based explanations** — *Implemented & verified (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`).* Pure Python investigation reports (`IntervalInvestigationReport`) combining interval boundaries/scores, model/run provenance, deterministic ranked channel contributions where supported (`available=False` for `E2`), bounded raw-telemetry context windows, and evaluation-only ground-truth overlap (never claiming physical root-cause diagnosis).
+4. **Multichannel anomaly detection investigation** — *M1/M2 complete (`src/satguard/training/ablation.py`, `reports/multichannel_investigation.md`); M3 deferred.* `feature_0`-only (`M1`) improved SMAP across all 4 models (`E1`, `E1-EWMA`, `E3`, `E4`) but was mixed on MSL; `channel_agg="max"` (`M2`) showed no consistent advantage. M3 (cross-feature modeling) is deferred pending stronger evidence.
+5. **Model upgrade review** — *Deferred decision.* Only after Steps 2–4 are evaluated; any attention-based or Transformer-style model requires a documented limitation in current results, explicit hypothesis, baselines to beat, datasets/splits/metrics, compute/memory constraints, and a clear keep/reject decision rule.
+6. **UI/UX and React parity work** — *Explicitly deferred.* Styling, layout polish, legacy Streamlit parity gaps, and interactive UI controls for streaming/investigation wait until core backend capabilities and behavior are stable.
 
 ## 10. Priorities
 

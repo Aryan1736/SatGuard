@@ -16,8 +16,8 @@ Spacecraft telemetry is multivariate, imbalanced, and prone to false alarms when
 
 - **Leakage-Safe Data Pipeline:** Manifest-driven ingestion, validation, split-isolated scaling (fitted on training data only), and fixed-length sliding-window generation for NASA SMAP and MSL telemetry (`src/satguard/data/`).
 - **Incremental Model Suite:** Statistical baselines (`RobustZScoreBaseline`, `EWMABaseline`), classical ML (`IsolationForestBaseline`), and compact PyTorch models (`ReconstructionAutoencoder`, `ForecastingCNN`) evaluated under a unified protocol (`src/satguard/models/`, `src/satguard/training/`).
-- **Artifact-Backed Batch Inference:** Reproducible scoring, validation-selected thresholding, contiguous interval merging/filtering, and per-channel evidence attribution without retraining at request time (`src/satguard/inference/`).
-- **FastAPI Inference Service:** Read-only run discovery (`GET /health`, `GET /runs`, `GET /runs/{run_id}`), manifest-validated SMAP/MSL channel & ground-truth retrieval, validated custom `.npy`/`.csv` telemetry parsing (`POST /telemetry/upload`), and `/score` batch inference (`src/satguard/api/`).
+- **Artifact-Backed Batch, Streaming, & Investigation Inference:** Reproducible batch scoring (`src/satguard/inference/batch.py`), chronological streaming replay (`src/satguard/inference/streaming.py` — `StreamingTelemetrySession`), evidence-based interval investigation (`src/satguard/inference/investigation.py`), `feature_indices` subset support, validation-selected thresholding, and contiguous interval grouping without retraining (`src/satguard/inference/`).
+- **FastAPI Inference Service:** Read-only run discovery (`GET /health`, `GET /runs`, `GET /runs/{run_id}`), manifest-validated SMAP/MSL channel & ground-truth retrieval, validated custom `.npy`/`.csv` telemetry parsing (`POST /telemetry/upload`), `/score` batch inference, `/investigate` interval evidence, and stateless `/stream/replay` (`src/satguard/api/`).
 - **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & filterable run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out or custom-uploaded telemetry scoring with multi-feature plotting, side-by-side two-run comparison, CSV/JSON interval export, and visually separated model detections vs. ground-truth intervals (`/telemetry`).
 
 ---
@@ -170,6 +170,8 @@ The FastAPI service (`src/satguard/api/app.py`) validates identifiers against pa
 | `GET /datasets/smap-msl/channels/{channel_id}/ground-truth` | Reference anomaly intervals (or `available: false` with `reason` when excluded/ambiguous) |
 | `POST /telemetry/upload` | Parse and validate a user-uploaded `.npy` (`allow_pickle=False`) or `.csv` telemetry file |
 | `POST /score` | Score a telemetry batch against saved `(run_id, channel_id)` artifacts |
+| `POST /investigate` | Score a telemetry batch and return evidence-based `IntervalInvestigationReport` payloads |
+| `POST /stream/replay` | Statelessly replay telemetry chronologically through `StreamingTelemetrySession` |
 
 ### Example Requests
 
@@ -257,10 +259,21 @@ docker compose up -d
 
 ---
 
-## Known Limitations
+## Known Limitations & Roadmap Priorities
 
-- **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis.
+### Limitations
+- **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis or root-cause analysis.
+- **Channel-evidence availability:** Per-feature channel scores are provided by `RobustZScoreBaseline`, `EWMABaseline`, `ReconstructionAutoencoder`, and `ForecastingCNN`, and are `None` for `IsolationForestBaseline`.
 - **CPU-oriented prototype:** Large custom uploads are capped (`10 MiB`, `200,000` timesteps) to keep browser and API memory bounded; custom uploads are session-scoped and never persisted to `data/` or `artifacts/`.
+
+### Revised Development Roadmap (Post-Phase 3)
+Phases 0–3 (dataset feasibility, baselines, learned models, batch inference, FastAPI service, and React workspace), **Streaming Telemetry Simulation** (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`: `8 passed`), and **Anomaly Investigation & Evidence-Based Explanations** (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`: `6 passed`; full suite: `91 passed, 2 skipped`) are implemented and verified. Remaining priorities focus on core investigation before model expansion or UI polish:
+
+1. **Streaming Telemetry Simulation (*Implemented & Verified*):** Pure Python chronological replay (`StreamingTelemetrySession`) using artifact `window_length`/`stride`, provisional vs. finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (not live spacecraft connectivity; no FastAPI replay endpoints yet).
+2. **Anomaly Investigation & Evidence-Based Explanations (*Implemented & Verified*):** Pure Python interval reports (`IntervalInvestigationReport`) covering interval boundaries/scores, model/run provenance, ranked channel contributions where supported (`available=False` for `E2`), bounded raw-telemetry context windows, and evaluation-only ground-truth overlap (no physical root-cause claims; no FastAPI `/investigate` endpoint yet).
+3. **Multichannel Anomaly Detection Investigation (*M1/M2 Complete; M3 Deferred*):** `src/satguard/training/ablation.py` (`configs/multichannel_ablation.yaml`) evaluated `feature_0`-only (`M1`) and `channel_agg="max"` (`M2`) on SMAP (`52`) and MSL (`26`) ([reports/multichannel_investigation.md](reports/multichannel_investigation.md)); `feature_0`-only improved SMAP but was mixed on MSL, and `all_max` showed no consistent gain. M3 is deferred.
+4. **Model Upgrade Review (*Deferred*):** Any new architecture (e.g., attention/Transformer) is deferred until concrete empirical limitations justify it.
+5. **UI/UX & React Parity Work (*Deferred*):** Frontend styling, parity items, and interactive streaming/investigation controls wait until core backend behavior is stable.
 
 ---
 

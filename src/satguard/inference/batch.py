@@ -11,7 +11,11 @@ import numpy as np
 from satguard.data.preprocess import _validate_2d_finite
 from satguard.data.windows import WindowConfig, generate_windows
 from satguard.evaluation.metrics import windows_to_timestep_predictions
-from satguard.inference.artifacts import LoadedChannelArtifacts, load_channel_artifacts
+from satguard.inference.artifacts import (
+    LoadedChannelArtifacts,
+    load_channel_artifacts,
+    select_model_features,
+)
 from satguard.inference.intervals import (
     AnomalyInterval,
     IntervalConfig,
@@ -77,27 +81,25 @@ class BatchInferenceResult:
 
 def _validate_inference_telemetry(
     telemetry: np.ndarray,
-    expected_n_features: int,
-    min_sequence_length: int,
-    channel_id: str,
+    artifacts: LoadedChannelArtifacts,
 ) -> np.ndarray:
-    """Validate incoming 2D telemetry array for batch inference."""
+    """Validate incoming 2D telemetry array and slice to ``artifacts.feature_indices``."""
     try:
-        arr = _validate_2d_finite(telemetry, name=f"{channel_id}.telemetry")
+        arr = _validate_2d_finite(telemetry, name=f"{artifacts.channel_id}.telemetry")
     except TypeError as exc:
-        raise ValueError(f"{channel_id}.telemetry must contain numeric values: {exc}") from exc
+        raise ValueError(f"{artifacts.channel_id}.telemetry must contain numeric values: {exc}") from exc
 
-    if arr.shape[1] != expected_n_features:
+    selected = select_model_features(
+        arr,
+        artifacts=artifacts,
+        context=f"{artifacts.channel_id}.telemetry",
+    )
+    if selected.shape[0] < artifacts.window_config.window_length:
         raise ValueError(
-            f"{channel_id}.telemetry feature count ({arr.shape[1]}) does not match "
-            f"loaded artifact feature count ({expected_n_features})."
+            f"{artifacts.channel_id}.telemetry has length {selected.shape[0]}, which is shorter than "
+            f"required window_length={artifacts.window_config.window_length}."
         )
-    if arr.shape[0] < min_sequence_length:
-        raise ValueError(
-            f"{channel_id}.telemetry has length {arr.shape[0]}, which is shorter than "
-            f"required window_length={min_sequence_length}."
-        )
-    return arr
+    return selected
 
 
 def _validate_timestamps(
@@ -149,9 +151,7 @@ def score_telemetry_batch(
     )
     arr = _validate_inference_telemetry(
         telemetry=telemetry,
-        expected_n_features=artifacts.n_features,
-        min_sequence_length=artifacts.window_config.window_length,
-        channel_id=artifacts.channel_id,
+        artifacts=artifacts,
     )
     ts_tuple = _validate_timestamps(timestamps, expected_length=arr.shape[0])
 
