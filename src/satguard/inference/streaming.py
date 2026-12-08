@@ -16,7 +16,7 @@ from satguard.evaluation.metrics import (
     evaluate_channel,
     sort_and_merge_intervals,
 )
-from satguard.inference.artifacts import LoadedChannelArtifacts
+from satguard.inference.artifacts import LoadedChannelArtifacts, select_model_features
 from satguard.inference.batch import _validate_timestamps
 from satguard.inference.intervals import (
     AnomalyInterval,
@@ -155,25 +155,27 @@ def _clip_ground_truth_intervals(
     return tuple(clipped)
 
 
-def _validate_single_sample(sample: Sequence[float] | np.ndarray, expected_n_features: int, channel_id: str) -> np.ndarray:
-    """Validate a single telemetry observation of shape ``(n_features,)``."""
+def _validate_single_sample(
+    sample: Sequence[float] | np.ndarray,
+    artifacts: LoadedChannelArtifacts,
+) -> np.ndarray:
+    """Validate a single 1D telemetry observation and slice to ``artifacts.feature_indices``."""
     if isinstance(sample, (str, bytes)):
-        raise ValueError(f"{channel_id}.sample must be a 1D numeric sequence, not str or bytes.")
+        raise ValueError(f"{artifacts.channel_id}.sample must be a 1D numeric sequence, not str or bytes.")
     raw = np.asarray(sample)
     if raw.ndim != 1:
         raise ValueError(
-            f"{channel_id}.sample must be 1D with {expected_n_features} features, got shape {raw.shape}."
+            f"{artifacts.channel_id}.sample must be 1D, got shape {raw.shape}."
         )
     try:
-        arr = _validate_2d_finite(raw.reshape(1, -1), name=f"{channel_id}.sample")
+        arr = _validate_2d_finite(raw.reshape(1, -1), name=f"{artifacts.channel_id}.sample")
     except TypeError as exc:
-        raise ValueError(f"{channel_id}.sample must contain numeric values: {exc}") from exc
-    if arr.shape[1] != expected_n_features:
-        raise ValueError(
-            f"{channel_id}.sample feature count ({arr.shape[1]}) does not match "
-            f"loaded artifact feature count ({expected_n_features})."
-        )
-    return arr
+        raise ValueError(f"{artifacts.channel_id}.sample must contain numeric values: {exc}") from exc
+    return select_model_features(
+        arr,
+        artifacts=artifacts,
+        context=f"{artifacts.channel_id}.sample",
+    )
 
 
 class StreamingTelemetrySession:
@@ -262,11 +264,11 @@ class StreamingTelemetrySession:
                 f"{self.artifacts.channel_id}.telemetry must contain numeric values: {exc}"
             ) from exc
 
-        if arr.shape[1] != self.artifacts.n_features:
-            raise ValueError(
-                f"{self.artifacts.channel_id}.telemetry feature count ({arr.shape[1]}) does not match "
-                f"loaded artifact feature count ({self.artifacts.n_features})."
-            )
+        select_model_features(
+            arr,
+            artifacts=self.artifacts,
+            context=f"{self.artifacts.channel_id}.telemetry",
+        )
 
         ts_tuple = _validate_timestamps(timestamps, expected_length=arr.shape[0])
         self._source_telemetry = arr
@@ -373,8 +375,7 @@ class StreamingTelemetrySession:
 
         sample_arr = _validate_single_sample(
             sample,
-            expected_n_features=self.artifacts.n_features,
-            channel_id=self.artifacts.channel_id,
+            artifacts=self.artifacts,
         )
         scaled = self.artifacts.scaler.transform(
             sample_arr,

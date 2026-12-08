@@ -4,6 +4,7 @@ from satguard.inference.artifacts import (
     ArtifactValidationError,
     LoadedChannelArtifacts,
     load_channel_artifacts,
+    select_model_features,
 )
 from satguard.inference.batch import (
     BatchInferenceResult,
@@ -76,4 +77,5 @@ __all__ = [
     "rank_channel_evidence",
     "score_channel_from_run",
     "score_telemetry_batch",
+    "select_model_features",
 ]

@@ -315,6 +315,7 @@ class ModelProvenanceSchema(BaseModel):
     model_type: str
     spacecraft: str | None = None
     n_features: int
+    feature_indices: list[int] | None = None
     threshold: float
     threshold_method: str
     threshold_config: dict[str, Any] | None = None

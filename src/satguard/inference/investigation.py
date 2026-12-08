@@ -11,7 +11,7 @@ from satguard.data.preprocess import _validate_2d_finite
 from satguard.data.windows import WindowConfig
 from satguard.evaluation.metrics import sort_and_merge_intervals
 from satguard.evaluation.threshold import ThresholdConfig
-from satguard.inference.artifacts import LoadedChannelArtifacts
+from satguard.inference.artifacts import LoadedChannelArtifacts, select_model_features
 from satguard.inference.batch import BatchInferenceResult, _validate_timestamps
 from satguard.inference.intervals import AnomalyInterval, IntervalConfig, _is_strict_int
 from satguard.inference.streaming import StreamingReplaySummary
@@ -80,6 +80,7 @@ class ModelProvenance:
     interval_config: IntervalConfig
     run_config: dict[str, Any]
     timestamp_utc: str | None = None
+    feature_indices: tuple[int, ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable provenance dictionary."""
@@ -98,6 +99,9 @@ class ModelProvenance:
             "model_type": self.model_type,
             "spacecraft": self.spacecraft,
             "n_features": self.n_features,
+            "feature_indices": (
+                list(self.feature_indices) if self.feature_indices is not None else None
+            ),
             "threshold": self.threshold,
             "threshold_method": self.threshold_method,
             "threshold_config": thresh_cfg_dict,
@@ -295,6 +299,7 @@ def build_model_provenance(
         interval_config=interval_config,
         run_config=dict(artifacts.run_config),
         timestamp_utc=artifacts.timestamp_utc,
+        feature_indices=artifacts.feature_indices,
     )
 
 
@@ -304,6 +309,8 @@ def rank_channel_evidence(
     top_k: int | None = 5,
     feature_names: Sequence[str] | None = None,
     expected_n_features: int | None = None,
+    feature_indices: tuple[int, ...] | None = None,
+    raw_n_features: int | None = None,
 ) -> ChannelEvidenceSummary:
     """Rank per-feature contributions for an interval when supplied by the detector."""
     if top_k is not None:
@@ -311,8 +318,9 @@ def rank_channel_evidence(
             raise ValueError(f"top_k must be None or an integer >= 1, got {top_k!r}.")
         top_k = int(top_k)
 
-    if expected_n_features is not None and feature_names is not None:
-        _resolve_feature_names(expected_n_features, feature_names)
+    name_count = raw_n_features if raw_n_features is not None else expected_n_features
+    if name_count is not None and feature_names is not None:
+        _resolve_feature_names(name_count, feature_names)
 
     if interval.channel_scores is None:
         return ChannelEvidenceSummary(
@@ -325,26 +333,48 @@ def rank_channel_evidence(
         )
 
     scores = [float(s) for s in interval.channel_scores]
-    n_features = len(scores)
-    if expected_n_features is not None and n_features != expected_n_features:
+    n_model_features = len(scores)
+    if expected_n_features is not None and n_model_features != expected_n_features:
         raise ValueError(
-            f"interval.channel_scores length ({n_features}) does not match "
+            f"interval.channel_scores length ({n_model_features}) does not match "
             f"expected_n_features ({expected_n_features})."
+        )
+    if feature_indices is not None and len(feature_indices) != n_model_features:
+        raise ValueError(
+            f"feature_indices length ({len(feature_indices)}) does not match "
+            f"interval.channel_scores length ({n_model_features})."
         )
     if not scores or any(not np.isfinite(s) for s in scores):
         raise ValueError("interval.channel_scores must be non-empty and finite.")
 
-    names = _resolve_feature_names(n_features, feature_names)
+    source_indices = (
+        list(feature_indices) if feature_indices is not None else list(range(n_model_features))
+    )
+    if feature_names is not None:
+        resolved_count = (
+            raw_n_features
+            if raw_n_features is not None
+            else max(source_indices) + 1
+        )
+        all_names = _resolve_feature_names(resolved_count, feature_names)
+        names = tuple(all_names[src_idx] for src_idx in source_indices)
+    else:
+        names = tuple(f"feature_{src_idx}" for src_idx in source_indices)
+
     all_non_negative = all(s >= 0.0 for s in scores)
     total_score = float(sum(scores))
 
-    ordered_indices = sorted(range(n_features), key=lambda idx: (-scores[idx], idx))
+    ordered_positions = sorted(
+        range(n_model_features),
+        key=lambda pos: (-scores[pos], source_indices[pos]),
+    )
     if top_k is not None:
-        ordered_indices = ordered_indices[:top_k]
+        ordered_positions = ordered_positions[:top_k]
 
     ranked: list[ChannelEvidenceItem] = []
-    for rank_pos, feat_idx in enumerate(ordered_indices, start=1):
-        val = scores[feat_idx]
+    for rank_pos, pos in enumerate(ordered_positions, start=1):
+        val = scores[pos]
+        src_idx = source_indices[pos]
         share = (
             float(val / total_score)
             if (all_non_negative and total_score > 0.0)
@@ -352,8 +382,8 @@ def rank_channel_evidence(
         )
         ranked.append(
             ChannelEvidenceItem(
-                feature_index=feat_idx,
-                feature_name=names[feat_idx],
+                feature_index=src_idx,
+                feature_name=names[pos],
                 contribution_score=val,
                 rank=rank_pos,
                 relative_share=share,
@@ -530,11 +560,7 @@ def investigate_interval(
         )
 
     raw_arr = _validate_2d_finite(telemetry, name="telemetry")
-    if raw_arr.shape[1] != artifacts.n_features:
-        raise ValueError(
-            f"telemetry feature count ({raw_arr.shape[1]}) does not match "
-            f"artifact feature count ({artifacts.n_features})."
-        )
+    select_model_features(raw_arr, artifacts=artifacts, context="telemetry")
 
     provenance = build_model_provenance(artifacts=artifacts, interval_config=interval_config)
     channel_evidence = rank_channel_evidence(
@@ -543,6 +569,8 @@ def investigate_interval(
         top_k=cfg.top_k_channels,
         feature_names=feature_names,
         expected_n_features=artifacts.n_features,
+        feature_indices=artifacts.feature_indices,
+        raw_n_features=raw_arr.shape[1],
     )
     context_window = extract_telemetry_context(
         telemetry=raw_arr,
@@ -598,11 +626,12 @@ def investigate_inference_result(
         )
 
     raw_arr = _validate_2d_finite(telemetry, name="telemetry")
-    if raw_arr.shape[0] != result.n_timesteps or raw_arr.shape[1] != result.n_features:
+    if raw_arr.shape[0] != result.n_timesteps:
         raise ValueError(
-            f"telemetry shape {raw_arr.shape} does not match result dimensions "
+            f"telemetry timestep count ({raw_arr.shape[0]}) does not match result dimensions "
             f"({result.n_timesteps}, {result.n_features})."
         )
+    select_model_features(raw_arr, artifacts=artifacts, context="telemetry")
 
     if interval_index is not None:
         if not _is_strict_int(interval_index) or interval_index < 0 or interval_index >= len(intervals):
