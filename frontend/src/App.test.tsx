@@ -1473,4 +1473,239 @@ describe("App foundation", () => {
       screen.queryByText(/Interval Investigation: \[1, 2\]/i)
     ).not.toBeInTheDocument();
   });
+
+  it("replays telemetry chronologically on /telemetry with step, play/pause, speed, and error/retry controls", async () => {
+    let replayCalls = 0;
+
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/health")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "ok",
+              service: "satguard-inference-api",
+              version: "0.1.0",
+              runs_root: "artifacts/runs",
+              runs_root_exists: true,
+              available_runs: ["e1_replay_run"],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              total_runs: 1,
+              runs: [
+                {
+                  run_id: "e1_replay_run",
+                  model_type: "robust_zscore",
+                  timestamp_utc: "2026-12-08T00:00:00Z",
+                  dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+                  channel_ids: ["A-1"],
+                  n_features: 1,
+                  channel_feature_counts: { "A-1": 1 },
+                  window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                  threshold_config: { method: "quantile", quantile: 0.99 },
+                  evaluation_summary: null,
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs/e1_replay_run")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: "e1_replay_run",
+              model_type: "robust_zscore",
+              timestamp_utc: "2026-12-08T00:00:00Z",
+              dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+              channel_ids: ["A-1"],
+              n_features: 1,
+              channel_feature_counts: { "A-1": 1 },
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              threshold_config: { method: "quantile", quantile: 0.99 },
+              evaluation_summary: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.includes("/datasets/smap-msl/channels?")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              dataset: "smap_msl",
+              subset_policy: "smap_53",
+              total_channels: 1,
+              channels: [
+                { channel_id: "A-1", spacecraft: "SMAP", included: true, sample_count: 4, has_test_data: true, has_ground_truth: true, notes: null },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/datasets/smap-msl/channels/A-1/telemetry")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              channel_id: "A-1",
+              spacecraft: "SMAP",
+              split: "test",
+              n_timesteps: 4,
+              n_features: 1,
+              telemetry: [[0.1], [3.5], [3.2], [0.2]],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/stream/replay")) {
+        replayCalls += 1;
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        expect(body.run_id).toBe("e1_replay_run");
+        expect(body.channel_id).toBe("A-1");
+        expect(body.include_ground_truth).toBe(true);
+
+        if (replayCalls === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ detail: "Temporary replay error" }),
+              { status: 500, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: "e1_replay_run",
+              channel_id: "A-1",
+              model_type: "robust_zscore",
+              n_timesteps: 4,
+              n_features: 1,
+              n_windows: 3,
+              threshold: 2.0,
+              threshold_method: "quantile",
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+              include_ground_truth: true,
+              window_scores: [0.4, 3.5, 0.5],
+              timestep_scores: [0.4, 3.5, 3.5, 0.5],
+              timestep_predictions: [false, true, true, false],
+              finalized_intervals: [
+                {
+                  channel_id: "A-1",
+                  start_idx: 1,
+                  end_idx: 2,
+                  duration_steps: 2,
+                  max_score: 3.5,
+                  mean_score: 3.5,
+                  threshold: 2.0,
+                  n_anomalous_windows: 1,
+                  channel_scores: [3.5],
+                },
+              ],
+              emitted_window_steps: [
+                {
+                  sample_idx: 1,
+                  timestamp: null,
+                  window_start_idx: 0,
+                  window_end_idx: 2,
+                  window_score: 0.4,
+                  window_prediction: false,
+                  window_channel_scores: [0.4],
+                  n_provisional_intervals: 0,
+                  n_finalized_intervals: 0,
+                },
+                {
+                  sample_idx: 2,
+                  timestamp: null,
+                  window_start_idx: 1,
+                  window_end_idx: 3,
+                  window_score: 3.5,
+                  window_prediction: true,
+                  window_channel_scores: [3.5],
+                  n_provisional_intervals: 1,
+                  n_finalized_intervals: 0,
+                },
+                {
+                  sample_idx: 3,
+                  timestamp: null,
+                  window_start_idx: 2,
+                  window_end_idx: 4,
+                  window_score: 0.5,
+                  window_prediction: false,
+                  window_channel_scores: [0.5],
+                  n_provisional_intervals: 0,
+                  n_finalized_intervals: 1,
+                },
+              ],
+              timestamps: null,
+              ground_truth_comparison: {
+                n_timesteps_evaluated: 4,
+                ground_truth_intervals: [[1, 2]],
+                channel_evaluation: { f1: 1.0 },
+                finalized_interval_gt_overlaps: 1,
+                finalized_interval_false_alarms: 0,
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/telemetry"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const replayBtn = await screen.findByRole("button", { name: "Replay Stream" });
+    await waitFor(() => expect(replayBtn).not.toBeDisabled());
+    fireEvent.click(replayBtn);
+
+    // 1. Error & Retry
+    expect(await screen.findByText("Streaming replay failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    // 2. Step 1 / 3 initial state
+    expect(
+      await screen.findByText(/Step 1 \/ 3 · Sample 2 \/ 4/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Window \[0, 2\)/i)).toBeInTheDocument();
+
+    // 3. Step Forward -> provisional count = 1, finalized = 0
+    fireEvent.click(screen.getByRole("button", { name: "Step Forward" }));
+    expect(screen.getByText(/Step 2 \/ 3 · Sample 3 \/ 4/i)).toBeInTheDocument();
+    expect(screen.getByText(/Anomalous \(> threshold\)/i)).toBeInTheDocument();
+
+    // 4. Jump to End -> Completed, finalized intervals table + GT comparison
+    fireEvent.click(screen.getByRole("button", { name: "Jump to End" }));
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+    expect(screen.getByText("Finalized Intervals (1)")).toBeInTheDocument();
+    expect(screen.getByText("1 TP / 0 FA")).toBeInTheDocument();
+
+    // 5. Step Back & Reset & Speed selector
+    fireEvent.click(screen.getByRole("button", { name: "Step Back" }));
+    expect(screen.getByText(/Step 2 \/ 3/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Speed"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByText(/Step 1 \/ 3/i)).toBeInTheDocument();
+
+    // 6. Close replay player
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(
+      screen.queryByText("Chronological Streaming Replay")
+    ).not.toBeInTheDocument();
+  });
 });

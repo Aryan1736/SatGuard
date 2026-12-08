@@ -27,6 +27,10 @@ import {
   ScoreTimelineChart,
   type TelemetrySeriesItem,
 } from "../components/telemetry/ScoreTimelineChart";
+import {
+  StreamReplayPlayer,
+  type ReplayLoadState,
+} from "../components/telemetry/StreamReplayPlayer";
 import { TelemetryUploadPanel } from "../components/telemetry/TelemetryUploadPanel";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
 import {
@@ -147,11 +151,18 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       data: null,
       error: null,
     });
+  const [replayState, setReplayState] = useState<ReplayLoadState>({
+    status: "idle",
+    data: null,
+    error: null,
+  });
 
   const scoringGenRef = useRef(0);
   const scoringAbortRef = useRef<AbortController | null>(null);
   const investigationGenRef = useRef(0);
   const investigationAbortRef = useRef<AbortController | null>(null);
+  const replayGenRef = useRef(0);
+  const replayAbortRef = useRef<AbortController | null>(null);
 
   const resetInvestigation = useCallback(() => {
     investigationGenRef.current += 1;
@@ -165,23 +176,36 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     });
   }, []);
 
+  const resetReplay = useCallback(() => {
+    replayGenRef.current += 1;
+    replayAbortRef.current?.abort();
+    replayAbortRef.current = null;
+    setReplayState({
+      status: "idle",
+      data: null,
+      error: null,
+    });
+  }, []);
+
   const resetScoringResults = useCallback(() => {
     scoringGenRef.current += 1;
     scoringAbortRef.current?.abort();
     scoringAbortRef.current = null;
     resetInvestigation();
+    resetReplay();
     setScoreState({ status: "idle", data: null, error: null });
     setCompareRunAState({ status: "idle", data: null, error: null });
     setCompareRunBState({ status: "idle", data: null, error: null });
     setTelemetryState({ status: "idle", data: null, error: null });
     setGroundTruthState({ status: "idle", data: null, error: null });
     setSelectedFeatures([0]);
-  }, [resetInvestigation]);
+  }, [resetInvestigation, resetReplay]);
 
   useEffect(() => {
     return () => {
       scoringAbortRef.current?.abort();
       investigationAbortRef.current?.abort();
+      replayAbortRef.current?.abort();
     };
   }, []);
 
@@ -538,6 +562,94 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       topKChannels,
     ]
   );
+
+  const runReplay = useCallback(async () => {
+    if (!selectedRunId || !selectedChannelId) {
+      return;
+    }
+    if (
+      telemetrySource === "upload" &&
+      (!uploadedTelemetry ||
+        uploadedTelemetry.run_id !== selectedRunId ||
+        uploadedTelemetry.channel_id !== selectedChannelId)
+    ) {
+      return;
+    }
+
+    replayAbortRef.current?.abort();
+    const controller = new AbortController();
+    replayAbortRef.current = controller;
+    const requestGen = ++replayGenRef.current;
+    const isStale = () =>
+      replayGenRef.current !== requestGen || controller.signal.aborted;
+
+    setReplayState({ status: "loading", data: null, error: null });
+    const cleanMergeGap = Math.max(0, Math.floor(mergeGapSteps));
+    const cleanMinInterval = Math.max(1, Math.floor(minIntervalSteps));
+
+    try {
+      let telemetryPayload: number[][];
+      let timestampsPayload: (string | number)[] | null = null;
+
+      if (telemetrySource === "upload" && uploadedTelemetry) {
+        telemetryPayload = uploadedTelemetry.telemetry;
+        timestampsPayload = uploadedTelemetry.timestamps ?? null;
+      } else if (telemetryState.status === "ready") {
+        telemetryPayload = telemetryState.data.telemetry;
+      } else {
+        const fetched = await apiClient.getChannelTelemetry(
+          selectedChannelId,
+          controller.signal
+        );
+        if (isStale()) {
+          return;
+        }
+        setTelemetryState({ status: "ready", data: fetched, error: null });
+        telemetryPayload = fetched.telemetry;
+      }
+
+      const response = await apiClient.streamReplayChannel(
+        {
+          run_id: selectedRunId,
+          channel_id: selectedChannelId,
+          telemetry: telemetryPayload,
+          timestamps: timestampsPayload,
+          merge_gap_steps: cleanMergeGap,
+          min_interval_steps: cleanMinInterval,
+          include_ground_truth: telemetrySource === "dataset",
+        },
+        controller.signal
+      );
+
+      if (isStale()) {
+        return;
+      }
+
+      setReplayState({ status: "ready", data: response, error: null });
+    } catch (err) {
+      if (
+        isStale() ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return;
+      }
+      const apiError =
+        err instanceof ApiError
+          ? err
+          : new ApiError("Failed to run streaming replay.", "network", {
+              cause: err,
+            });
+      setReplayState({ status: "error", data: null, error: apiError });
+    }
+  }, [
+    mergeGapSteps,
+    minIntervalSteps,
+    selectedChannelId,
+    selectedRunId,
+    telemetrySource,
+    telemetryState,
+    uploadedTelemetry,
+  ]);
 
   const runScoring = useCallback(async () => {
     if (!selectedRunId || !selectedChannelId) {
@@ -995,18 +1107,32 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                   </div>
 
                   <div className="field">
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      disabled={!canScore}
-                      onClick={() => void runScoring()}
-                    >
-                      {isScoringBusy
-                        ? "Scoring..."
-                        : mode === "compare"
-                          ? "Compare Runs"
-                          : "Score Channel"}
-                    </button>
+                    <div className="export-actions">
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        disabled={!canScore}
+                        onClick={() => void runScoring()}
+                      >
+                        {isScoringBusy
+                          ? "Scoring..."
+                          : mode === "compare"
+                            ? "Compare Runs"
+                            : "Score Channel"}
+                      </button>
+                      {mode === "single" ? (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={!canScore || replayState.status === "loading"}
+                          onClick={() => void runReplay()}
+                        >
+                          {replayState.status === "loading"
+                            ? "Replaying..."
+                            : "Replay Stream"}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
 
@@ -1136,6 +1262,16 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                   groundTruthState={groundTruthState}
                   telemetrySeriesList={telemetrySeriesList}
                   normalizeTelemetry={normalizeTelemetry}
+                />
+              ) : null}
+
+              {mode === "single" && replayState.status !== "idle" ? (
+                <StreamReplayPlayer
+                  state={replayState}
+                  telemetrySeriesList={telemetrySeriesList}
+                  normalizeTelemetry={normalizeTelemetry}
+                  onRetry={() => void runReplay()}
+                  onClose={resetReplay}
                 />
               ) : null}
 
