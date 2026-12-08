@@ -121,7 +121,7 @@ The API should validate malformed input, return clear errors, and log relevant i
 
 ### 3.8 Dashboard
 
-The React + Vite + TypeScript frontend (`frontend/`) is the primary presentation and exploration layer, not a separate source of model logic. It is a browser-based client over the FastAPI inference API (`GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. It should show:
+The React + Vite + TypeScript frontend (`frontend/`) is the primary presentation and exploration layer, not a separate source of model logic. It is a browser-based client over the FastAPI inference API (`GET /health`, `GET /runs`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`, `POST /telemetry/upload`, `POST /score`, `POST /investigate`, `POST /stream/replay`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. It should show:
 
 1. observed telemetry;
 2. detected anomaly intervals;
@@ -185,7 +185,7 @@ SatGuard/
 │       ├── evaluation/      # metrics.py, threshold.py
 │       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py, investigation.py
 │       └── api/             # app.py, schemas.py
-├── frontend/                # React + Vite + TypeScript frontend (further UI/UX updates deferred)
+├── frontend/                # React + Vite + TypeScript frontend (active UI investigation/replay milestone)
 ├── tests/
 ├── reports/
 ├── Dockerfile
