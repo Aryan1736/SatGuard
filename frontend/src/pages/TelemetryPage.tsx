@@ -671,7 +671,6 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     const isStale = () =>
       scoringGenRef.current !== requestGen || controller.signal.aborted;
 
-    setSelectedFeatures([0]);
     resetInvestigation();
     const cleanMergeGap = Math.max(0, Math.floor(mergeGapSteps));
     const cleanMinInterval = Math.max(1, Math.floor(minIntervalSteps));
@@ -859,6 +858,19 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     !isScoringBusy;
 
   const featureCount = activeTelemetryMatrix?.n_features ?? 0;
+
+  useEffect(() => {
+    if (featureCount < 1) {
+      return;
+    }
+    setSelectedFeatures((prev) => {
+      const valid = prev.filter((idx) => idx >= 0 && idx < featureCount);
+      if (valid.length === prev.length && valid.length > 0) {
+        return prev;
+      }
+      return valid.length > 0 ? valid : [0];
+    });
+  }, [featureCount]);
 
   return (
     <div className="ts-landing-root">
@@ -1189,7 +1201,9 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
               </section>
 
               {featureCount > 1 &&
-              ((mode === "single" && scoreState.status === "ready") ||
+              ((mode === "single" &&
+                (scoreState.status === "ready" ||
+                  replayState.status === "ready")) ||
                 (mode === "compare" &&
                   (compareRunAState.status === "ready" ||
                     compareRunBState.status === "ready"))) ? (
@@ -1269,6 +1283,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                   groundTruthState={groundTruthState}
                   telemetrySeriesList={telemetrySeriesList}
                   normalizeTelemetry={normalizeTelemetry}
+                  featureNames={activeTelemetryMatrix?.feature_names}
                 />
               ) : null}
 

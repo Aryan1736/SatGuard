@@ -24,6 +24,7 @@ interface RunComparisonViewProps {
   groundTruthState: ComparisonLoadState<DatasetGroundTruthResponse>;
   telemetrySeriesList: TelemetrySeriesItem[];
   normalizeTelemetry: boolean;
+  featureNames?: string[] | null;
 }
 
 function RunPanelStatus({
@@ -69,6 +70,7 @@ export function RunComparisonView({
   groundTruthState,
   telemetrySeriesList,
   normalizeTelemetry,
+  featureNames = null,
 }: RunComparisonViewProps) {
   const alignment = useMemo(() => {
     if (runAState.status !== "ready" || runBState.status !== "ready") {
@@ -200,6 +202,7 @@ export function RunComparisonView({
                 score={runAState.data}
                 title={`Run A Intervals (${runAState.data.intervals.length})`}
                 headingId="run-a-intervals-heading"
+                featureNames={featureNames}
               />
             </>
           ) : null}
@@ -236,6 +239,7 @@ export function RunComparisonView({
                 score={runBState.data}
                 title={`Run B Intervals (${runBState.data.intervals.length})`}
                 headingId="run-b-intervals-heading"
+                featureNames={featureNames}
               />
             </>
           ) : null}

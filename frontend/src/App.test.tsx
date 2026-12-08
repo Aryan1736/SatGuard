@@ -1974,4 +1974,255 @@ describe("App foundation", () => {
     expect(busCurrentChip).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Plotted" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("preserves selected features on re-score, enables feature selection in replay-only mode, and passes featureNames in compare mode", async () => {
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/health")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "ok",
+              service: "satguard-inference-api",
+              version: "0.1.0",
+              runs_root: "artifacts/runs",
+              runs_root_exists: true,
+              available_runs: ["run_a", "run_b"],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              total_runs: 2,
+              runs: ["run_a", "run_b"].map((runId) => ({
+                run_id: runId,
+                model_type: runId === "run_a" ? "robust_zscore" : "ewma",
+                timestamp_utc: "2026-12-08T00:00:00Z",
+                dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+                channel_ids: ["A-1"],
+                n_features: 2,
+                channel_feature_counts: { "A-1": 2 },
+                window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                threshold_config: { method: "quantile", quantile: 0.99 },
+                evaluation_summary: null,
+              })),
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs/run_a") || url.endsWith("/runs/run_b")) {
+        const runId = url.endsWith("/runs/run_a") ? "run_a" : "run_b";
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: runId,
+              model_type: runId === "run_a" ? "robust_zscore" : "ewma",
+              timestamp_utc: "2026-12-08T00:00:00Z",
+              dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+              channel_ids: ["A-1"],
+              n_features: 2,
+              channel_feature_counts: { "A-1": 2 },
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              threshold_config: { method: "quantile", quantile: 0.99 },
+              evaluation_summary: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.includes("/datasets/smap-msl/channels?")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              dataset: "smap_msl",
+              subset_policy: "smap_53",
+              total_channels: 1,
+              channels: [
+                { channel_id: "A-1", spacecraft: "SMAP", included: true, sample_count: 3, has_test_data: true, has_ground_truth: false, notes: null },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/datasets/smap-msl/channels/A-1/telemetry")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              channel_id: "A-1",
+              spacecraft: "SMAP",
+              split: "test",
+              n_timesteps: 3,
+              n_features: 2,
+              telemetry: [[0.1, 0.2], [0.2, 4.8], [0.1, 0.3]],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/datasets/smap-msl/channels/A-1/ground-truth")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              channel_id: "A-1",
+              spacecraft: "SMAP",
+              available: false,
+              num_values: 3,
+              intervals: [],
+              reason: "No labels",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/telemetry/upload")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              filename: "sensors.csv",
+              file_format: "csv",
+              run_id: "run_a",
+              channel_id: "A-1",
+              n_timesteps: 3,
+              n_features: 2,
+              feature_names: ["bus_voltage", "bus_current"],
+              timestamps: null,
+              telemetry: [[0.1, 0.2], [0.2, 4.8], [0.1, 0.3]],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/stream/replay")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: "run_a",
+              channel_id: "A-1",
+              model_type: "robust_zscore",
+              n_timesteps: 3,
+              n_features: 2,
+              n_windows: 2,
+              threshold: 1.5,
+              threshold_method: "quantile",
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+              include_ground_truth: false,
+              window_scores: [4.8, 0.4],
+              timestep_scores: [4.8, 4.8, 0.4],
+              timestep_predictions: [true, true, false],
+              finalized_intervals: [],
+              emitted_window_steps: [
+                {
+                  sample_idx: 1,
+                  timestamp: null,
+                  window_start_idx: 0,
+                  window_end_idx: 2,
+                  window_score: 4.8,
+                  window_prediction: true,
+                  window_channel_scores: [0.2, 4.8],
+                  n_provisional_intervals: 1,
+                  n_finalized_intervals: 0,
+                },
+              ],
+              timestamps: null,
+              ground_truth_comparison: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/score")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        const runId = String(body.run_id ?? "run_a");
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: runId,
+              channel_id: "A-1",
+              model_type: runId === "run_a" ? "robust_zscore" : "ewma",
+              n_timesteps: 3,
+              n_features: 2,
+              n_windows: 2,
+              threshold: 1.5,
+              threshold_method: "quantile",
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              interval_config: { merge_gap_steps: Number(body.merge_gap_steps ?? 0), min_interval_steps: 1 },
+              window_start_indices: [0, 1],
+              window_end_indices: [1, 2],
+              window_scores: [4.8, 0.4],
+              window_predictions: [true, false],
+              window_channel_scores: [[0.2, 4.8], [0.1, 0.4]],
+              timestep_scores: [4.8, 4.8, 0.4],
+              timestep_predictions: [true, true, false],
+              intervals: [
+                {
+                  channel_id: "A-1",
+                  start_idx: 0,
+                  end_idx: 1,
+                  duration_steps: 2,
+                  max_score: 4.8,
+                  mean_score: 4.8,
+                  threshold: 1.5,
+                  n_anomalous_windows: 1,
+                  channel_scores: [0.2, 4.8],
+                },
+              ],
+              timestamps: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/telemetry"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    // 1. Replay-only mode enables Telemetry Feature Selection
+    const replayBtn = await screen.findByRole("button", { name: "Replay Stream" });
+    await waitFor(() => expect(replayBtn).not.toBeDisabled());
+    fireEvent.click(replayBtn);
+
+    const f1Chip = await screen.findByRole("button", { name: "F1" });
+    fireEvent.click(f1Chip);
+    expect(f1Chip).toHaveAttribute("aria-pressed", "true");
+
+    // 2. Re-scoring same channel preserves selected features (F1 stays pressed)
+    fireEvent.click(screen.getByRole("button", { name: "Score Channel" }));
+    expect(await screen.findByText("Model-Detected Intervals (1)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "F1" })).toHaveAttribute("aria-pressed", "true");
+
+    // 3. Compare mode with custom CSV upload passes featureNames to both Run A and Run B intervals
+    fireEvent.click(screen.getByRole("button", { name: "Compare Two Runs" }));
+    fireEvent.click(screen.getByRole("button", { name: /Custom Upload/i }));
+    const fileInput = screen.getByLabelText(/Upload Custom Telemetry/i);
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File(["bus_voltage,bus_current\n0.1,0.2\n0.2,4.8\n0.1,0.3\n"], "sensors.csv", {
+            type: "text/csv",
+          }),
+        ],
+      },
+    });
+    expect(await screen.findByText(/Features: F0: bus_voltage/i)).toBeInTheDocument();
+
+    const compareBtn = screen.getByRole("button", { name: "Compare Runs" });
+    await waitFor(() => expect(compareBtn).not.toBeDisabled());
+    fireEvent.click(compareBtn);
+
+    expect(await screen.findByText("Run A Intervals (1)")).toBeInTheDocument();
+    expect(screen.getByText("Run B Intervals (1)")).toBeInTheDocument();
+    expect(screen.getAllByText(/bus_current \(f1\): 4\.8000/i)).toHaveLength(2);
+  });
 });
