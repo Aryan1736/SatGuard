@@ -4,6 +4,24 @@ import type {
   GroundTruthIntervalSchema,
 } from "../../api/types";
 
+export interface TelemetrySeriesItem {
+  index: number;
+  label: string;
+  values: number[];
+  color?: string;
+}
+
+export const FEATURE_PALETTE = [
+  "#a1a1aa",
+  "#34d399",
+  "#a78bfa",
+  "#f472b6",
+  "#60a5fa",
+  "#facc15",
+  "#2dd4bf",
+  "#fb923c",
+] as const;
+
 interface ScoreTimelineChartProps {
   timestepScores: number[];
   threshold: number;
@@ -12,6 +30,8 @@ interface ScoreTimelineChartProps {
   groundTruthAvailable: boolean;
   telemetryFeatureSeries?: number[];
   featureIndex?: number;
+  telemetrySeriesList?: TelemetrySeriesItem[];
+  normalizeTelemetry?: boolean;
 }
 
 const WIDTH = 920;
@@ -80,6 +100,8 @@ export function ScoreTimelineChart({
   groundTruthAvailable,
   telemetryFeatureSeries,
   featureIndex = 0,
+  telemetrySeriesList,
+  normalizeTelemetry = false,
 }: ScoreTimelineChartProps) {
   const n = timestepScores.length;
   const plotWidth = WIDTH - PAD_LEFT - PAD_RIGHT;
@@ -123,29 +145,82 @@ export function ScoreTimelineChart({
   }, [timestepScores, threshold, n, plotWidth, scorePlotHeight]);
 
   const telemetryPlot = useMemo(() => {
-    if (!telemetryFeatureSeries || telemetryFeatureSeries.length === 0) {
+    const rawList: TelemetrySeriesItem[] =
+      telemetrySeriesList && telemetrySeriesList.length > 0
+        ? telemetrySeriesList.filter((s) => s.values.length > 0)
+        : telemetryFeatureSeries && telemetryFeatureSeries.length > 0
+          ? [
+              {
+                index: featureIndex,
+                label: `Feature ${featureIndex}`,
+                values: telemetryFeatureSeries,
+                color: FEATURE_PALETTE[0],
+              },
+            ]
+          : [];
+
+    if (rawList.length === 0) {
       return null;
     }
-    let lo = telemetryFeatureSeries[0];
-    let hi = telemetryFeatureSeries[0];
-    for (const v of telemetryFeatureSeries) {
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
+
     const h = TELEMETRY_HEIGHT - PAD_TOP - PAD_BOTTOM;
+    const usePerSeriesNorm = normalizeTelemetry && rawList.length > 1;
+
+    const stats = rawList.map((series, idx) => {
+      let lo = series.values[0];
+      let hi = series.values[0];
+      for (const v of series.values) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      return {
+        index: series.index,
+        label: series.label,
+        color: series.color ?? FEATURE_PALETTE[idx % FEATURE_PALETTE.length],
+        values: series.values,
+        minVal: lo,
+        maxVal: hi,
+      };
+    });
+
+    let globalLo = stats[0].minVal;
+    let globalHi = stats[0].maxVal;
+    if (!usePerSeriesNorm) {
+      for (const st of stats) {
+        if (st.minVal < globalLo) globalLo = st.minVal;
+        if (st.maxVal > globalHi) globalHi = st.maxVal;
+      }
+    } else {
+      globalLo = 0;
+      globalHi = 1;
+    }
+
+    const renderedSeries = stats.map((st) => {
+      const lo = usePerSeriesNorm ? st.minVal : globalLo;
+      const hi = usePerSeriesNorm ? st.maxVal : globalHi;
+      return {
+        index: st.index,
+        label: st.label,
+        color: st.color,
+        minVal: st.minVal,
+        maxVal: st.maxVal,
+        points: buildPolylinePoints(st.values, plotWidth, h, lo, hi, PAD_TOP),
+      };
+    });
+
     return {
-      minVal: lo,
-      maxVal: hi,
-      points: buildPolylinePoints(
-        telemetryFeatureSeries,
-        plotWidth,
-        h,
-        lo,
-        hi,
-        PAD_TOP
-      ),
+      minVal: globalLo,
+      maxVal: globalHi,
+      normalized: usePerSeriesNorm,
+      series: renderedSeries,
     };
-  }, [telemetryFeatureSeries, plotWidth]);
+  }, [
+    telemetrySeriesList,
+    telemetryFeatureSeries,
+    featureIndex,
+    normalizeTelemetry,
+    plotWidth,
+  ]);
 
   if (n === 0) {
     return null;
@@ -173,14 +248,35 @@ export function ScoreTimelineChart({
 
       {telemetryPlot ? (
         <div>
-          <div className="kv-label" style={{ marginBottom: "6px" }}>
-            Observed Telemetry — Feature {featureIndex} ({n} timesteps)
+          <div className="telemetry-plot-header">
+            <span className="kv-label">
+              Observed Telemetry —{" "}
+              {telemetryPlot.series.length === 1
+                ? telemetryPlot.series[0].label
+                : `${telemetryPlot.series.length} Features`}{" "}
+              ({n} timesteps)
+              {telemetryPlot.normalized ? " · Normalized (0–1)" : ""}
+            </span>
+            {telemetryPlot.series.length > 1 ? (
+              <div className="chart-legend" aria-label="Telemetry feature legend">
+                {telemetryPlot.series.map((s) => (
+                  <span key={s.index} className="legend-item mono">
+                    <span
+                      className="legend-swatch legend-swatch--line"
+                      style={{ borderTopColor: s.color }}
+                    />
+                    {s.label} [{formatAxisNumber(s.minVal)},{" "}
+                    {formatAxisNumber(s.maxVal)}]
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           <svg
             viewBox={`0 0 ${WIDTH} ${TELEMETRY_HEIGHT}`}
             className="chart-svg"
             role="img"
-            aria-label={`Observed telemetry feature ${featureIndex} across ${n} timesteps`}
+            aria-label={`Observed telemetry (${telemetryPlot.series.map((s) => s.label).join(", ")}) across ${n} timesteps`}
           >
             <text
               x={8}
@@ -200,12 +296,15 @@ export function ScoreTimelineChart({
             >
               {formatAxisNumber(telemetryPlot.minVal)}
             </text>
-            <polyline
-              fill="none"
-              stroke="#a1a1aa"
-              strokeWidth="1.2"
-              points={telemetryPlot.points}
-            />
+            {telemetryPlot.series.map((s) => (
+              <polyline
+                key={s.index}
+                fill="none"
+                stroke={s.color}
+                strokeWidth="1.3"
+                points={s.points}
+              />
+            ))}
           </svg>
         </div>
       ) : null}

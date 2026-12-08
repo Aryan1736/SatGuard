@@ -360,15 +360,20 @@ def run_ablation_suite(
 
 def load_ablation_config(
     config_path: str | Path,
+    allowed_root: str | Path | None = None,
 ) -> tuple[Path, Path, Path, list[AblationVariant]]:
-    """Load an M1/M2 ablation suite YAML configuration."""
-    path = Path(config_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Ablation config not found: {path}")
+    """Load an M1/M2 ablation suite YAML configuration within ``allowed_root``."""
+    root = Path(allowed_root).resolve() if allowed_root is not None else Path.cwd().resolve()
+    candidate = Path(config_path)
+    resolved = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError(f"Ablation config path escapes allowed root {root}: {config_path!r}.")
+    if not resolved.is_file():
+        raise FileNotFoundError(f"Ablation config not found: {resolved}")
 
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw = yaml.safe_load(resolved.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
-        raise ValueError(f"Ablation config {path} must be a YAML mapping.")
+        raise ValueError(f"Ablation config {resolved} must be a YAML mapping.")
 
     dataset_root = Path(raw.get("dataset_root", "data/raw/smap_msl"))
     manifest_path = Path(raw.get("manifest_path", "data/processed/smap_msl_manifest.json"))
@@ -429,7 +434,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    dataset_root, manifest_path, output_root, variants = load_ablation_config(args.config)
+    dataset_root, manifest_path, output_root, variants = load_ablation_config(
+        args.config,
+        allowed_root=Path.cwd().resolve(),
+    )
     if args.variants:
         wanted = set(args.variants)
         variants = [v for v in variants if v.name in wanted]

@@ -665,3 +665,162 @@ def test_dataset_routes_reject_symlink_escape_and_missing_manifest(
     )
     escape_resp = client.get("/datasets/smap-msl/channels/A-1/telemetry")
     assert escape_resp.status_code == 400
+
+
+def test_list_runs_supports_model_dataset_and_search_filters(tmp_path: Path) -> None:
+    runs_root = tmp_path / "runs"
+    _create_synthetic_run(runs_root, run_id="alpha_zscore_run")
+    _create_synthetic_run(runs_root, run_id="beta_smap_run")
+
+    alpha_summary_path = runs_root / "alpha_zscore_run" / "run_summary.json"
+    alpha_summary = json.loads(alpha_summary_path.read_text(encoding="utf-8"))
+    alpha_summary["dataset"] = {"dataset_name": "synthetic_demo", "synthetic": True}
+    alpha_summary_path.write_text(json.dumps(alpha_summary), encoding="utf-8")
+
+    # Customize beta_smap_run to have a distinct model_type and non-synthetic SMAP dataset
+    beta_summary_path = runs_root / "beta_smap_run" / "run_summary.json"
+    beta_summary = json.loads(beta_summary_path.read_text(encoding="utf-8"))
+    beta_summary["config"]["model_type"] = "ewma"
+    beta_summary["dataset"] = {"dataset_name": "smap_msl", "subset": "SMAP", "synthetic": False}
+    beta_summary_path.write_text(json.dumps(beta_summary), encoding="utf-8")
+
+    client = TestClient(create_app(runs_root=runs_root))
+
+    all_resp = client.get("/runs")
+    assert all_resp.status_code == 200
+    all_body = all_resp.json()
+    assert all_body["total_runs"] == 2
+    assert [r["run_id"] for r in all_body["runs"]] == ["alpha_zscore_run", "beta_smap_run"]
+
+    model_resp = client.get("/runs", params={"model_type": "ewma"})
+    assert model_resp.status_code == 200
+    assert [r["run_id"] for r in model_resp.json()["runs"]] == ["beta_smap_run"]
+
+    dataset_resp = client.get("/runs", params={"dataset": "SMAP"})
+    assert dataset_resp.status_code == 200
+    assert [r["run_id"] for r in dataset_resp.json()["runs"]] == ["beta_smap_run"]
+
+    search_resp = client.get("/runs", params={"q": "alpha"})
+    assert search_resp.status_code == 200
+    assert [r["run_id"] for r in search_resp.json()["runs"]] == ["alpha_zscore_run"]
+
+
+def test_upload_telemetry_endpoint_valid_and_invalid_inputs(tmp_path: Path) -> None:
+    import io
+
+    runs_root = tmp_path / "runs"
+    _, channels = _create_synthetic_run(runs_root, run_id="upload_run", window_length=20)
+    channel_id = channels[0].channel_id
+    client = TestClient(create_app(runs_root=runs_root))
+
+    # Valid .npy upload compatible with (upload_run, channel_id) [n_features=5, window_length=20]
+    arr = np.ones((30, 5), dtype=np.float64)
+    buf = io.BytesIO()
+    np.save(buf, arr, allow_pickle=False)
+    npy_resp = client.post(
+        "/telemetry/upload",
+        data={"run_id": "upload_run", "channel_id": channel_id},
+        files={"file": ("custom_telemetry.npy", buf.getvalue(), "application/octet-stream")},
+    )
+    assert npy_resp.status_code == 200
+    npy_body = npy_resp.json()
+    assert npy_body["filename"] == "custom_telemetry.npy"
+    assert npy_body["file_format"] == "npy"
+    assert npy_body["n_timesteps"] == 30
+    assert npy_body["n_features"] == 5
+
+    # Valid .csv upload with header & timestamps
+    csv_lines = ["timestamp,f0,f1,f2,f3,f4"] + [
+        f"2026-01-01T00:00:{idx:02d}Z,0.1,0.2,0.3,0.4,0.5" for idx in range(25)
+    ]
+    csv_resp = client.post(
+        "/telemetry/upload",
+        data={"run_id": "upload_run", "channel_id": channel_id},
+        files={"file": ("custom.csv", "\n".join(csv_lines).encode("utf-8"), "text/csv")},
+    )
+    assert csv_resp.status_code == 200
+    csv_body = csv_resp.json()
+    assert csv_body["file_format"] == "csv"
+    assert csv_body["n_timesteps"] == 25
+    assert csv_body["n_features"] == 5
+    assert csv_body["feature_names"] == ["f0", "f1", "f2", "f3", "f4"]
+    assert len(csv_body["timestamps"]) == 25
+
+    # Feature count mismatch -> 422
+    wrong_feat_buf = io.BytesIO()
+    np.save(wrong_feat_buf, np.ones((30, 2), dtype=np.float64), allow_pickle=False)
+    mismatch_resp = client.post(
+        "/telemetry/upload",
+        data={"run_id": "upload_run", "channel_id": channel_id},
+        files={"file": ("wrong.npy", wrong_feat_buf.getvalue(), "application/octet-stream")},
+    )
+    assert mismatch_resp.status_code == 422
+    assert "feature count" in mismatch_resp.json()["detail"].lower()
+
+    # Too short for window_length -> 422
+    short_buf = io.BytesIO()
+    np.save(short_buf, np.ones((5, 5), dtype=np.float64), allow_pickle=False)
+    short_resp = client.post(
+        "/telemetry/upload",
+        data={"run_id": "upload_run", "channel_id": channel_id},
+        files={"file": ("short.npy", short_buf.getvalue(), "application/octet-stream")},
+    )
+    assert short_resp.status_code == 422
+    assert "window_length" in short_resp.json()["detail"]
+
+    # Unsupported extension -> 422
+    bad_ext = client.post(
+        "/telemetry/upload",
+        files={"file": ("notes.txt", b"1,2,3\n", "text/plain")},
+    )
+    assert bad_ext.status_code == 422
+
+    # Missing artifact -> 404
+    missing_art = client.post(
+        "/telemetry/upload",
+        data={"run_id": "upload_run", "channel_id": "UNKNOWN-CH"},
+        files={"file": ("ok.npy", buf.getvalue(), "application/octet-stream")},
+    )
+    assert missing_art.status_code == 404
+
+    # Path traversal in run_id -> 400
+    bad_id = client.post(
+        "/telemetry/upload",
+        data={"run_id": "../escape", "channel_id": channel_id},
+        files={"file": ("ok.npy", buf.getvalue(), "application/octet-stream")},
+    )
+    assert bad_id.status_code == 400
+
+    # Only one of run_id / channel_id supplied -> 422
+    partial_meta = client.post(
+        "/telemetry/upload",
+        data={"run_id": "upload_run"},
+        files={"file": ("ok.npy", buf.getvalue(), "application/octet-stream")},
+    )
+    assert partial_meta.status_code == 422
+    assert "both run_id and channel_id" in partial_meta.json()["detail"].lower()
+
+    # Oversized payload (> MAX_UPLOAD_BYTES) -> 413
+    from satguard.data.upload import MAX_UPLOAD_BYTES
+
+    oversized_bytes = b"0,1\n" * ((MAX_UPLOAD_BYTES // 4) + 10)
+    oversized_resp = client.post(
+        "/telemetry/upload",
+        files={"file": ("huge.csv", oversized_bytes, "text/csv")},
+    )
+    assert oversized_resp.status_code == 413
+
+
+def test_list_runs_skips_corrupt_run_summary(tmp_path: Path) -> None:
+    runs_root = tmp_path / "runs"
+    _create_synthetic_run(runs_root, run_id="valid_run")
+    corrupt_dir = runs_root / "corrupt_run"
+    corrupt_dir.mkdir(parents=True, exist_ok=True)
+    (corrupt_dir / "run_summary.json").write_text("{not-json", encoding="utf-8")
+
+    client = TestClient(create_app(runs_root=runs_root))
+    resp = client.get("/runs")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_runs"] == 1
+    assert [r["run_id"] for r in body["runs"]] == ["valid_run"]

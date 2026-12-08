@@ -74,3 +74,42 @@
   color: var(--sg-text-secondary);
   font-size: 12px;
 }
+
+.ts-overview-main .run-filter-bar {
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: var(--sg-surface);
+}
+
+.ts-overview-main .run-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.ts-overview-main .run-filter-search-field {
+  min-width: 200px;
+}
+
+.ts-overview-main .run-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .run-chip-link {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.ts-overview-main .run-chip-meta {
+  font-size: 10.5px;
+  color: var(--sg-text-muted);
+}

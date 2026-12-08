@@ -482,3 +482,28 @@ class StreamReplayResponse(BaseModel):
     emitted_window_steps: list[StreamEmittedWindowStepSchema]
     timestamps: list[TimestampValue] | None = None
     ground_truth_comparison: StreamGroundTruthComparisonSchema | None = None
+
+
+class RunsListResponse(BaseModel):
+    """List of valid experiment runs and their metadata summaries."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    total_runs: int
+    runs: list[RunMetadataResponse] = Field(default_factory=list)
+
+
+class TelemetryUploadResponse(BaseModel):
+    """Validated custom telemetry parsed from an uploaded .npy or .csv file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    file_format: str
+    run_id: str | None = None
+    channel_id: str | None = None
+    n_timesteps: int
+    n_features: int
+    feature_names: list[str] | None = None
+    timestamps: list[TimestampValue] | None = None
+    telemetry: list[list[float]]

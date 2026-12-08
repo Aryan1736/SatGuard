@@ -16,9 +16,9 @@ Spacecraft telemetry is multivariate, imbalanced, and prone to false alarms when
 
 - **Leakage-Safe Data Pipeline:** Manifest-driven ingestion, validation, split-isolated scaling (fitted on training data only), and fixed-length sliding-window generation for NASA SMAP and MSL telemetry (`src/satguard/data/`).
 - **Incremental Model Suite:** Statistical baselines (`RobustZScoreBaseline`, `EWMABaseline`), classical ML (`IsolationForestBaseline`), and compact PyTorch models (`ReconstructionAutoencoder`, `ForecastingCNN`) evaluated under a unified protocol (`src/satguard/models/`, `src/satguard/training/`).
-- **Artifact-Backed Batch & Streaming Inference:** Reproducible batch scoring (`src/satguard/inference/batch.py`) and pure Python chronological streaming replay (`src/satguard/inference/streaming.py` — `StreamingTelemetrySession`), validation-selected thresholding, contiguous interval grouping, and per-channel evidence attribution without retraining (`src/satguard/inference/`).
-- **FastAPI Inference Service:** Read-only run discovery, manifest-validated SMAP/MSL channel & ground-truth retrieval, and `/score` batch inference (`src/satguard/api/`).
-- **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out channel telemetry scoring with visually separated model detections vs. ground-truth intervals (`/telemetry`).
+- **Artifact-Backed Batch, Streaming, & Investigation Inference:** Reproducible batch scoring (`src/satguard/inference/batch.py`), chronological streaming replay (`src/satguard/inference/streaming.py` — `StreamingTelemetrySession`), evidence-based interval investigation (`src/satguard/inference/investigation.py`), `feature_indices` subset support, validation-selected thresholding, and contiguous interval grouping without retraining (`src/satguard/inference/`).
+- **FastAPI Inference Service:** Read-only run discovery (`GET /health`, `GET /runs`, `GET /runs/{run_id}`), manifest-validated SMAP/MSL channel & ground-truth retrieval, validated custom `.npy`/`.csv` telemetry parsing (`POST /telemetry/upload`), `/score` batch inference, `/investigate` interval evidence, and stateless `/stream/replay` (`src/satguard/api/`).
+- **React + TypeScript Workspace:** Interactive landing page (`/` with lazy-loaded 3D NASA SMAP model), API health & filterable run overview (`/overview`), run metadata & evaluation summary inspection (`/runs`), and held-out or custom-uploaded telemetry scoring with multi-feature plotting, side-by-side two-run comparison, CSV/JSON interval export, and visually separated model detections vs. ground-truth intervals (`/telemetry`).
 
 ---
 
@@ -163,10 +163,12 @@ The FastAPI service (`src/satguard/api/app.py`) validates identifiers against pa
 | Method & Path | Description |
 |---|---|
 | `GET /health` | Service status, configured `runs_root`, and list of valid `available_runs` |
+| `GET /runs` | List metadata summaries for valid runs with optional `model_type`, `dataset`, and `q` filters |
 | `GET /runs/{run_id}` | Run metadata, model type, channel list, window/threshold config, and evaluation summary |
 | `GET /datasets/smap-msl/channels?included_only=false` | Manifest-validated SMAP/MSL channels and metadata |
 | `GET /datasets/smap-msl/channels/{channel_id}/telemetry` | Held-out `test` split telemetry array for a manifest-validated channel |
 | `GET /datasets/smap-msl/channels/{channel_id}/ground-truth` | Reference anomaly intervals (or `available: false` with `reason` when excluded/ambiguous) |
+| `POST /telemetry/upload` | Parse and validate a user-uploaded `.npy` (`allow_pickle=False`) or `.csv` telemetry file |
 | `POST /score` | Score a telemetry batch against saved `(run_id, channel_id)` artifacts |
 | `POST /investigate` | Score a telemetry batch and return evidence-based `IntervalInvestigationReport` payloads |
 | `POST /stream/replay` | Statelessly replay telemetry chronologically through `StreamingTelemetrySession` |
@@ -262,12 +264,7 @@ docker compose up -d
 ### Limitations
 - **Not operational software:** Scores indicate unusual temporal behavior relative to training data, not physical fault diagnosis or root-cause analysis.
 - **Channel-evidence availability:** Per-feature channel scores are provided by `RobustZScoreBaseline`, `EWMABaseline`, `ReconstructionAutoencoder`, and `ForecastingCNN`, and are `None` for `IsolationForestBaseline`.
-- **Legacy Streamlit features not yet in React (Deferred):** After retiring the legacy Streamlit dashboard, the following UI capabilities remain deferred until core backend features stabilize:
-  - Custom `.npy` / `.csv` telemetry file upload
-  - Side-by-side two-run comparison on a channel
-  - CSV / JSON export of detected anomaly intervals
-  - Simultaneous multi-feature telemetry plotting (currently overlays one selected feature at a time)
-  - Run-level filtering by model type, dataset, or search query
+- **CPU-oriented prototype:** Large custom uploads are capped (`10 MiB`, `200,000` timesteps) to keep browser and API memory bounded; custom uploads are session-scoped and never persisted to `data/` or `artifacts/`.
 
 ### Revised Development Roadmap (Post-Phase 3)
 Phases 0–3 (dataset feasibility, baselines, learned models, batch inference, FastAPI service, and React workspace), **Streaming Telemetry Simulation** (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`: `8 passed`), and **Anomaly Investigation & Evidence-Based Explanations** (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`: `6 passed`; full suite: `91 passed, 2 skipped`) are implemented and verified. Remaining priorities focus on core investigation before model expansion or UI polish:

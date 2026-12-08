@@ -179,13 +179,13 @@ SatGuard/
 ├── configs/                 # experiment, leaderboard, and sensitivity YAMLs
 ├── src/
 │   └── satguard/
-│       ├── data/            # ingest.py, validate.py, manifest.py, preprocess.py, windows.py
+│       ├── data/            # ingest.py, validate.py, manifest.py, preprocess.py, windows.py, upload.py
 │       ├── models/          # baselines.py, autoencoder.py, forecasting.py
-│       ├── training/        # experiment.py, leaderboard.py, sensitivity.py
+│       ├── training/        # experiment.py, leaderboard.py, sensitivity.py, ablation.py
 │       ├── evaluation/      # metrics.py, threshold.py
 │       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py, investigation.py
 │       └── api/             # app.py, schemas.py
-├── frontend/                # React + Vite + TypeScript frontend (UI/UX updates deferred)
+├── frontend/                # React + Vite + TypeScript frontend (further UI/UX updates deferred)
 ├── tests/
 ├── reports/
 ├── Dockerfile

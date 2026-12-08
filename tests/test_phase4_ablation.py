@@ -71,6 +71,17 @@ def test_repo_multichannel_ablation_yaml_loads_and_preserves_protocol() -> None:
             assert "T-9" in exp_cfg.exclude_channels
 
 
+def test_load_ablation_config_rejects_path_traversal(tmp_path: Path) -> None:
+    """load_ablation_config rejects paths that escape allowed_root."""
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("variants: []\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="escapes allowed root"):
+        load_ablation_config(Path("..") / "outside.yaml", allowed_root=allowed)
+
+
 def test_slice_channel_features_preserves_2d_shape_and_validates_bounds() -> None:
     """Slicing feature_0 produces (T, 1) arrays without mutating original channels."""
     channels = generate_synthetic_channels(
