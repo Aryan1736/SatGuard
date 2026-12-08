@@ -147,3 +147,146 @@ export interface TelemetryUploadResponse {
   timestamps: TimestampValue[] | null;
   telemetry: number[][];
 }
+
+export interface InvestigateRequest extends ScoreRequest {
+  interval_index?: number | null;
+  context_before_steps?: number;
+  context_after_steps?: number;
+  top_k_channels?: number | null;
+  feature_names?: string[] | null;
+  include_ground_truth?: boolean;
+}
+
+export interface InvestigationConfigSchema {
+  context_before_steps: number;
+  context_after_steps: number;
+  top_k_channels?: number | null;
+}
+
+export interface ModelProvenanceSchema {
+  run_id: string;
+  channel_id: string;
+  model_type: string;
+  spacecraft?: string | null;
+  n_features: number;
+  feature_indices?: number[] | null;
+  threshold: number;
+  threshold_method: string;
+  threshold_config?: Record<string, unknown> | null;
+  window_config: WindowConfigSchema;
+  interval_config: IntervalConfigSchema;
+  run_config: Record<string, unknown>;
+  timestamp_utc?: string | null;
+}
+
+export interface ChannelEvidenceItemSchema {
+  feature_index: number;
+  feature_name: string;
+  contribution_score: number;
+  rank: number;
+  relative_share?: number | null;
+}
+
+export interface ChannelEvidenceSummarySchema {
+  available: boolean;
+  evidence_type?: string | null;
+  unavailable_reason?: string | null;
+  ranked_channels: ChannelEvidenceItemSchema[];
+  disclaimer: string;
+}
+
+export interface TelemetryContextWindowSchema {
+  context_start_idx: number;
+  context_end_idx: number;
+  interval_start_idx: number;
+  interval_end_idx: number;
+  sample_indices: number[];
+  timestamps?: TimestampValue[] | null;
+  telemetry: number[][];
+  timestep_scores: number[];
+  timestep_predictions: boolean[];
+  threshold: number;
+}
+
+export interface GroundTruthOverlapItemSchema {
+  gt_start_idx: number;
+  gt_end_idx: number;
+  overlap_start_idx: number;
+  overlap_end_idx: number;
+  overlap_steps: number;
+  iou: number;
+  detection_delay_steps: number;
+}
+
+export interface GroundTruthOverlapSummarySchema {
+  available: boolean;
+  unavailable_reason?: string | null;
+  matched_ground_truth: GroundTruthOverlapItemSchema[];
+  total_overlap_steps: number;
+  classification: string;
+}
+
+export interface IntervalInvestigationReportSchema {
+  interval: AnomalyIntervalSchema;
+  provenance: ModelProvenanceSchema;
+  channel_evidence: ChannelEvidenceSummarySchema;
+  context_window: TelemetryContextWindowSchema;
+  ground_truth_overlap: GroundTruthOverlapSummarySchema;
+}
+
+export interface InvestigateResponse {
+  run_id: string;
+  channel_id: string;
+  model_type: string;
+  n_timesteps: number;
+  n_features: number;
+  n_intervals: number;
+  include_ground_truth: boolean;
+  investigation_config: InvestigationConfigSchema;
+  reports: IntervalInvestigationReportSchema[];
+}
+
+export interface StreamReplayRequest extends ScoreRequest {
+  include_ground_truth?: boolean;
+}
+
+export interface StreamEmittedWindowStepSchema {
+  sample_idx: number;
+  timestamp?: TimestampValue | null;
+  window_start_idx: number;
+  window_end_idx: number;
+  window_score: number;
+  window_prediction: boolean;
+  window_channel_scores?: number[] | null;
+  n_provisional_intervals: number;
+  n_finalized_intervals: number;
+}
+
+export interface StreamGroundTruthComparisonSchema {
+  n_timesteps_evaluated: number;
+  ground_truth_intervals: number[][];
+  channel_evaluation: Record<string, unknown>;
+  finalized_interval_gt_overlaps: number;
+  finalized_interval_false_alarms: number;
+}
+
+export interface StreamReplayResponse {
+  run_id: string;
+  channel_id: string;
+  model_type: string;
+  n_timesteps: number;
+  n_features: number;
+  n_windows: number;
+  threshold: number;
+  threshold_method: string;
+  window_config: WindowConfigSchema;
+  interval_config: IntervalConfigSchema;
+  include_ground_truth: boolean;
+  window_scores: number[];
+  timestep_scores: number[];
+  timestep_predictions: boolean[];
+  finalized_intervals: AnomalyIntervalSchema[];
+  emitted_window_steps: StreamEmittedWindowStepSchema[];
+  timestamps?: TimestampValue[] | null;
+  ground_truth_comparison?: StreamGroundTruthComparisonSchema | null;
+}

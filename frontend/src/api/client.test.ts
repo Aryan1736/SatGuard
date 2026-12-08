@@ -416,3 +416,453 @@ describe("SatGuardApiClient API-readiness routes", () => {
     expect(result).toEqual(payload);
   });
 });
+
+describe("SatGuardApiClient.investigateChannel", () => {
+  it("posts investigate payload and returns validated InvestigateResponse with evidence and ground truth", async () => {
+    const responsePayload = {
+      run_id: "e1_robust_zscore_f0",
+      channel_id: "A-1",
+      model_type: "robust_zscore",
+      n_timesteps: 4,
+      n_features: 2,
+      n_intervals: 1,
+      include_ground_truth: true,
+      investigation_config: {
+        context_before_steps: 2,
+        context_after_steps: 2,
+        top_k_channels: 5,
+      },
+      reports: [
+        {
+          interval: {
+            channel_id: "A-1",
+            start_idx: 1,
+            end_idx: 2,
+            duration_steps: 2,
+            start_timestamp: null,
+            end_timestamp: null,
+            max_score: 4.2,
+            mean_score: 3.9,
+            threshold: 3.0,
+            n_anomalous_windows: 1,
+            channel_scores: [4.2, 0.5],
+          },
+          provenance: {
+            run_id: "e1_robust_zscore_f0",
+            channel_id: "A-1",
+            model_type: "robust_zscore",
+            spacecraft: "SMAP",
+            n_features: 1,
+            feature_indices: [0],
+            threshold: 3.0,
+            threshold_method: "quantile",
+            threshold_config: { method: "quantile", quantile: 0.99 },
+            window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+            interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+            run_config: { seed: 42 },
+            timestamp_utc: "2026-12-08T00:00:00Z",
+          },
+          channel_evidence: {
+            available: true,
+            evidence_type: "per_feature_score",
+            unavailable_reason: null,
+            ranked_channels: [
+              {
+                feature_index: 0,
+                feature_name: "voltage",
+                contribution_score: 4.2,
+                rank: 1,
+                relative_share: 1.0,
+              },
+            ],
+            disclaimer:
+              "Channel scores reflect model anomaly contributions only and do not diagnose physical root causes.",
+          },
+          context_window: {
+            context_start_idx: 0,
+            context_end_idx: 3,
+            interval_start_idx: 1,
+            interval_end_idx: 2,
+            sample_indices: [0, 1, 2, 3],
+            timestamps: null,
+            telemetry: [
+              [0.1, 0.2],
+              [4.0, 0.2],
+              [4.2, 0.3],
+              [0.2, 0.2],
+            ],
+            timestep_scores: [0.5, 4.2, 3.6, 0.4],
+            timestep_predictions: [false, true, true, false],
+            threshold: 3.0,
+          },
+          ground_truth_overlap: {
+            available: true,
+            unavailable_reason: null,
+            matched_ground_truth: [
+              {
+                gt_start_idx: 1,
+                gt_end_idx: 3,
+                overlap_start_idx: 1,
+                overlap_end_idx: 2,
+                overlap_steps: 2,
+                iou: 0.6667,
+                detection_delay_steps: 0,
+              },
+            ],
+            total_overlap_steps: 2,
+            classification: "true_positive_overlap",
+          },
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(responsePayload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.investigateChannel({
+      run_id: "e1_robust_zscore_f0",
+      channel_id: "A-1",
+      telemetry: [
+        [0.1, 0.2],
+        [4.0, 0.2],
+        [4.2, 0.3],
+        [0.2, 0.2],
+      ],
+      interval_index: 0,
+      context_before_steps: 2,
+      context_after_steps: 2,
+      top_k_channels: 5,
+      feature_names: ["voltage", "current"],
+      include_ground_truth: true,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/investigate",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "Content-Type": "application/json" }),
+      })
+    );
+    expect(result).toEqual(responsePayload);
+  });
+
+  it("accepts unavailable channel evidence for isolation_forest when ground truth is disabled", async () => {
+    const responsePayload = {
+      run_id: "e2_isolation_forest",
+      channel_id: "SYN-1",
+      model_type: "isolation_forest",
+      n_timesteps: 3,
+      n_features: 2,
+      n_intervals: 1,
+      include_ground_truth: false,
+      investigation_config: {
+        context_before_steps: 50,
+        context_after_steps: 50,
+        top_k_channels: 5,
+      },
+      reports: [
+        {
+          interval: {
+            channel_id: "SYN-1",
+            start_idx: 1,
+            end_idx: 1,
+            duration_steps: 1,
+            max_score: 0.9,
+            mean_score: 0.9,
+            threshold: 0.5,
+            n_anomalous_windows: 1,
+            channel_scores: null,
+          },
+          provenance: {
+            run_id: "e2_isolation_forest",
+            channel_id: "SYN-1",
+            model_type: "isolation_forest",
+            n_features: 2,
+            threshold: 0.5,
+            threshold_method: "quantile",
+            window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+            interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+            run_config: {},
+          },
+          channel_evidence: {
+            available: false,
+            evidence_type: null,
+            unavailable_reason: "Model type 'isolation_forest' does not emit per-feature scores.",
+            ranked_channels: [],
+            disclaimer:
+              "Channel scores reflect model anomaly contributions only and do not diagnose physical root causes.",
+          },
+          context_window: {
+            context_start_idx: 0,
+            context_end_idx: 2,
+            interval_start_idx: 1,
+            interval_end_idx: 1,
+            sample_indices: [0, 1, 2],
+            telemetry: [
+              [0.1, 0.2],
+              [2.0, 2.0],
+              [0.1, 0.2],
+            ],
+            timestep_scores: [0.1, 0.9, 0.1],
+            timestep_predictions: [false, true, false],
+            threshold: 0.5,
+          },
+          ground_truth_overlap: {
+            available: false,
+            unavailable_reason: "Ground-truth intervals were not supplied.",
+            matched_ground_truth: [],
+            total_overlap_steps: 0,
+            classification: "unavailable",
+          },
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(responsePayload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.investigateChannel({
+      run_id: "e2_isolation_forest",
+      channel_id: "SYN-1",
+      telemetry: [
+        [0.1, 0.2],
+        [2.0, 2.0],
+        [0.1, 0.2],
+      ],
+    });
+
+    expect(result.reports[0].channel_evidence.available).toBe(false);
+    expect(result.reports[0].ground_truth_overlap.classification).toBe("unavailable");
+  });
+
+  it("throws invalid_response when /investigate payload omits required fields", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ run_id: "e1", reports: [{}] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    await expect(
+      client.investigateChannel({
+        run_id: "e1",
+        channel_id: "A-1",
+        telemetry: [[0.1]],
+      })
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "invalid_response",
+    } satisfies Partial<ApiError>);
+  });
+
+  it("throws an ApiError with detail on HTTP 422", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "interval_index out of range" }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    await expect(
+      client.investigateChannel({
+        run_id: "e1",
+        channel_id: "A-1",
+        telemetry: [[0.1]],
+        interval_index: 99,
+      })
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "http",
+      status: 422,
+      detail: "interval_index out of range",
+    } satisfies Partial<ApiError>);
+  });
+});
+
+describe("SatGuardApiClient.streamReplayChannel", () => {
+  it("posts stream replay payload and returns validated StreamReplayResponse", async () => {
+    const responsePayload = {
+      run_id: "e1_robust_zscore",
+      channel_id: "A-1",
+      model_type: "robust_zscore",
+      n_timesteps: 4,
+      n_features: 1,
+      n_windows: 3,
+      threshold: 2.0,
+      threshold_method: "quantile",
+      window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+      interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+      include_ground_truth: true,
+      window_scores: [0.4, 3.1, 0.5],
+      timestep_scores: [0.4, 3.1, 3.1, 0.5],
+      timestep_predictions: [false, true, true, false],
+      finalized_intervals: [
+        {
+          channel_id: "A-1",
+          start_idx: 1,
+          end_idx: 2,
+          duration_steps: 2,
+          max_score: 3.1,
+          mean_score: 3.1,
+          threshold: 2.0,
+          n_anomalous_windows: 1,
+          channel_scores: [3.1],
+        },
+      ],
+      emitted_window_steps: [
+        {
+          sample_idx: 1,
+          timestamp: null,
+          window_start_idx: 0,
+          window_end_idx: 2,
+          window_score: 0.4,
+          window_prediction: false,
+          window_channel_scores: [0.4],
+          n_provisional_intervals: 0,
+          n_finalized_intervals: 0,
+        },
+        {
+          sample_idx: 2,
+          timestamp: null,
+          window_start_idx: 1,
+          window_end_idx: 3,
+          window_score: 3.1,
+          window_prediction: true,
+          window_channel_scores: [3.1],
+          n_provisional_intervals: 1,
+          n_finalized_intervals: 0,
+        },
+        {
+          sample_idx: 3,
+          timestamp: null,
+          window_start_idx: 2,
+          window_end_idx: 4,
+          window_score: 0.5,
+          window_prediction: false,
+          window_channel_scores: [0.5],
+          n_provisional_intervals: 0,
+          n_finalized_intervals: 1,
+        },
+      ],
+      timestamps: null,
+      ground_truth_comparison: {
+        n_timesteps_evaluated: 4,
+        ground_truth_intervals: [[1, 2]],
+        channel_evaluation: { f1: 1.0, precision: 1.0, recall: 1.0 },
+        finalized_interval_gt_overlaps: 1,
+        finalized_interval_false_alarms: 0,
+      },
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(responsePayload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "http://localhost:8000",
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.streamReplayChannel({
+      run_id: "e1_robust_zscore",
+      channel_id: "A-1",
+      telemetry: [[0.1], [3.1], [3.0], [0.2]],
+      include_ground_truth: true,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/stream/replay",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "Content-Type": "application/json" }),
+      })
+    );
+    expect(result).toEqual(responsePayload);
+  });
+
+  it("throws invalid_response when /stream/replay payload omits required arrays", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ run_id: "e1_robust_zscore" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    await expect(
+      client.streamReplayChannel({
+        run_id: "e1_robust_zscore",
+        channel_id: "A-1",
+        telemetry: [[0.1], [0.2]],
+      })
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "invalid_response",
+    } satisfies Partial<ApiError>);
+  });
+
+  it("throws an ApiError with detail on HTTP 422", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ detail: "telemetry shorter than required window_length" }),
+        {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        }
+      )
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    await expect(
+      client.streamReplayChannel({
+        run_id: "e1_robust_zscore",
+        channel_id: "A-1",
+        telemetry: [[0.1]],
+      })
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "http",
+      status: 422,
+      detail: "telemetry shorter than required window_length",
+    } satisfies Partial<ApiError>);
+  });
+});

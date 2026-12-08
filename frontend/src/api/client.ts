@@ -4,10 +4,14 @@ import type {
   DatasetGroundTruthResponse,
   DatasetTelemetryResponse,
   HealthResponse,
+  InvestigateRequest,
+  InvestigateResponse,
   RunMetadataResponse,
   RunsListResponse,
   ScoreRequest,
   ScoreResponse,
+  StreamReplayRequest,
+  StreamReplayResponse,
   TelemetryUploadResponse,
 } from "./types";
 
@@ -175,6 +179,78 @@ function isTelemetryUploadResponse(
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isIntervalInvestigationReport(data: unknown): boolean {
+  if (!isRecord(data)) {
+    return false;
+  }
+  return (
+    isRecord(data.interval) &&
+    isRecord(data.provenance) &&
+    typeof data.provenance.run_id === "string" &&
+    typeof data.provenance.model_type === "string" &&
+    isRecord(data.channel_evidence) &&
+    typeof data.channel_evidence.available === "boolean" &&
+    Array.isArray(data.channel_evidence.ranked_channels) &&
+    typeof data.channel_evidence.disclaimer === "string" &&
+    isRecord(data.context_window) &&
+    Array.isArray(data.context_window.sample_indices) &&
+    Array.isArray(data.context_window.telemetry) &&
+    Array.isArray(data.context_window.timestep_scores) &&
+    isRecord(data.ground_truth_overlap) &&
+    typeof data.ground_truth_overlap.available === "boolean" &&
+    Array.isArray(data.ground_truth_overlap.matched_ground_truth) &&
+    typeof data.ground_truth_overlap.classification === "string"
+  );
+}
+
+function isInvestigateResponse(data: unknown): data is InvestigateResponse {
+  if (!isRecord(data)) {
+    return false;
+  }
+  return (
+    typeof data.run_id === "string" &&
+    typeof data.channel_id === "string" &&
+    typeof data.model_type === "string" &&
+    typeof data.n_timesteps === "number" &&
+    typeof data.n_features === "number" &&
+    typeof data.n_intervals === "number" &&
+    typeof data.include_ground_truth === "boolean" &&
+    isRecord(data.investigation_config) &&
+    typeof data.investigation_config.context_before_steps === "number" &&
+    typeof data.investigation_config.context_after_steps === "number" &&
+    Array.isArray(data.reports) &&
+    data.reports.every((item) => isIntervalInvestigationReport(item))
+  );
+}
+
+function isStreamReplayResponse(data: unknown): data is StreamReplayResponse {
+  if (!isRecord(data)) {
+    return false;
+  }
+  return (
+    typeof data.run_id === "string" &&
+    typeof data.channel_id === "string" &&
+    typeof data.model_type === "string" &&
+    typeof data.n_timesteps === "number" &&
+    typeof data.n_features === "number" &&
+    typeof data.n_windows === "number" &&
+    typeof data.threshold === "number" &&
+    typeof data.threshold_method === "string" &&
+    isRecord(data.window_config) &&
+    isRecord(data.interval_config) &&
+    typeof data.include_ground_truth === "boolean" &&
+    Array.isArray(data.window_scores) &&
+    Array.isArray(data.timestep_scores) &&
+    Array.isArray(data.timestep_predictions) &&
+    Array.isArray(data.finalized_intervals) &&
+    Array.isArray(data.emitted_window_steps)
+  );
+}
+
 async function extractErrorDetail(response: Response): Promise<string | undefined> {
   try {
     const contentType = response.headers.get("content-type") ?? "";
@@ -339,6 +415,48 @@ export class SatGuardApiClient {
     if (!isTelemetryUploadResponse(data)) {
       throw new ApiError(
         "Backend /telemetry/upload response did not match the expected schema.",
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async investigateChannel(
+    payload: InvestigateRequest,
+    signal?: AbortSignal
+  ): Promise<InvestigateResponse> {
+    const data = await this.requestJson("/investigate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    if (!isInvestigateResponse(data)) {
+      throw new ApiError(
+        "Backend /investigate response did not match the expected schema.",
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async streamReplayChannel(
+    payload: StreamReplayRequest,
+    signal?: AbortSignal
+  ): Promise<StreamReplayResponse> {
+    const data = await this.requestJson("/stream/replay", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    if (!isStreamReplayResponse(data)) {
+      throw new ApiError(
+        "Backend /stream/replay response did not match the expected schema.",
         "invalid_response"
       );
     }
