@@ -15,6 +15,10 @@ import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { RunFilterControls } from "../components/runs/RunFilterControls";
 import { IntervalsTableCard } from "../components/telemetry/IntervalsTableCard";
 import {
+  IntervalInvestigationPanel,
+  type InvestigationLoadState,
+} from "../components/telemetry/IntervalInvestigationPanel";
+import {
   RunComparisonView,
   type ComparisonLoadState,
 } from "../components/telemetry/RunComparisonView";
@@ -131,24 +135,53 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     LoadState<ScoreResponse>
   >({ status: "idle", data: null, error: null });
 
+  const [contextBeforeSteps, setContextBeforeSteps] = useState<number>(50);
+  const [contextAfterSteps, setContextAfterSteps] = useState<number>(50);
+  const [topKChannels, setTopKChannels] = useState<number>(5);
+  const [includeGroundTruthInInvestigation, setIncludeGroundTruthInInvestigation] =
+    useState<boolean>(true);
+  const [investigationState, setInvestigationState] =
+    useState<InvestigationLoadState>({
+      status: "idle",
+      intervalIndex: null,
+      data: null,
+      error: null,
+    });
+
   const scoringGenRef = useRef(0);
   const scoringAbortRef = useRef<AbortController | null>(null);
+  const investigationGenRef = useRef(0);
+  const investigationAbortRef = useRef<AbortController | null>(null);
+
+  const resetInvestigation = useCallback(() => {
+    investigationGenRef.current += 1;
+    investigationAbortRef.current?.abort();
+    investigationAbortRef.current = null;
+    setInvestigationState({
+      status: "idle",
+      intervalIndex: null,
+      data: null,
+      error: null,
+    });
+  }, []);
 
   const resetScoringResults = useCallback(() => {
     scoringGenRef.current += 1;
     scoringAbortRef.current?.abort();
     scoringAbortRef.current = null;
+    resetInvestigation();
     setScoreState({ status: "idle", data: null, error: null });
     setCompareRunAState({ status: "idle", data: null, error: null });
     setCompareRunBState({ status: "idle", data: null, error: null });
     setTelemetryState({ status: "idle", data: null, error: null });
     setGroundTruthState({ status: "idle", data: null, error: null });
     setSelectedFeatures([0]);
-  }, []);
+  }, [resetInvestigation]);
 
   useEffect(() => {
     return () => {
       scoringAbortRef.current?.abort();
+      investigationAbortRef.current?.abort();
     };
   }, []);
 
@@ -407,6 +440,105 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
     });
   }, []);
 
+  const runInvestigation = useCallback(
+    async (intervalIndex: number) => {
+      if (scoreState.status !== "ready" || !activeTelemetryMatrix) {
+        return;
+      }
+
+      investigationAbortRef.current?.abort();
+      const controller = new AbortController();
+      investigationAbortRef.current = controller;
+      const requestGen = ++investigationGenRef.current;
+      const isStale = () =>
+        investigationGenRef.current !== requestGen || controller.signal.aborted;
+
+      setInvestigationState({
+        status: "loading",
+        intervalIndex,
+        data: null,
+        error: null,
+      });
+
+      const includeGt =
+        telemetrySource === "dataset" && includeGroundTruthInInvestigation;
+
+      try {
+        const response = await apiClient.investigateChannel(
+          {
+            run_id: scoreState.data.run_id,
+            channel_id: scoreState.data.channel_id,
+            telemetry: activeTelemetryMatrix.telemetry,
+            timestamps: activeTelemetryMatrix.timestamps ?? undefined,
+            merge_gap_steps: scoreState.data.interval_config.merge_gap_steps,
+            min_interval_steps:
+              scoreState.data.interval_config.min_interval_steps,
+            interval_index: intervalIndex,
+            context_before_steps: Math.max(0, Math.floor(contextBeforeSteps)),
+            context_after_steps: Math.max(0, Math.floor(contextAfterSteps)),
+            top_k_channels: Math.max(1, Math.floor(topKChannels)),
+            feature_names: activeTelemetryMatrix.feature_names ?? undefined,
+            include_ground_truth: includeGt,
+          },
+          controller.signal
+        );
+
+        if (isStale()) {
+          return;
+        }
+
+        const report = response.reports[0];
+        if (!report) {
+          setInvestigationState({
+            status: "error",
+            intervalIndex,
+            data: null,
+            error: new ApiError(
+              "No investigation report was returned for the selected interval.",
+              "invalid_response"
+            ),
+          });
+          return;
+        }
+
+        setInvestigationState({
+          status: "ready",
+          intervalIndex,
+          data: report,
+          error: null,
+        });
+      } catch (err) {
+        if (
+          isStale() ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
+        }
+        const apiError =
+          err instanceof ApiError
+            ? err
+            : new ApiError("Failed to investigate selected interval.", "network", {
+                cause: err,
+              });
+        setInvestigationState({
+          status: "error",
+          intervalIndex,
+          data: null,
+          error: apiError,
+        });
+      }
+    },
+    [
+      activeTelemetryMatrix,
+      contextAfterSteps,
+      contextBeforeSteps,
+      includeGroundTruthInInvestigation,
+      scoreState,
+      telemetrySource,
+      topKChannels,
+    ]
+  );
+
   const runScoring = useCallback(async () => {
     if (!selectedRunId || !selectedChannelId) {
       return;
@@ -428,6 +560,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       scoringGenRef.current !== requestGen || controller.signal.aborted;
 
     setSelectedFeatures([0]);
+    resetInvestigation();
     const cleanMergeGap = Math.max(0, Math.floor(mergeGapSteps));
     const cleanMinInterval = Math.max(1, Math.floor(minIntervalSteps));
 
@@ -1129,6 +1262,10 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                     <IntervalsTableCard
                       score={scoreState.data}
                       title={`Model-Detected Intervals (${scoreState.data.intervals.length})`}
+                      selectedIntervalIndex={investigationState.intervalIndex}
+                      onInvestigateInterval={(idx) =>
+                        void runInvestigation(idx)
+                      }
                     />
 
                     <section className="card" aria-labelledby="gt-intervals-heading">
@@ -1182,6 +1319,29 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                       )}
                     </section>
                   </div>
+
+                  <IntervalInvestigationPanel
+                    state={investigationState}
+                    contextBeforeSteps={contextBeforeSteps}
+                    contextAfterSteps={contextAfterSteps}
+                    topKChannels={topKChannels}
+                    includeGroundTruth={
+                      telemetrySource === "dataset" &&
+                      includeGroundTruthInInvestigation
+                    }
+                    onChangeContextBefore={setContextBeforeSteps}
+                    onChangeContextAfter={setContextAfterSteps}
+                    onChangeTopK={setTopKChannels}
+                    onChangeIncludeGroundTruth={
+                      setIncludeGroundTruthInInvestigation
+                    }
+                    onRefresh={() => {
+                      if (investigationState.intervalIndex !== null) {
+                        void runInvestigation(investigationState.intervalIndex);
+                      }
+                    }}
+                    onClose={resetInvestigation}
+                  />
                 </>
               ) : null}
             </div>

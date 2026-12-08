@@ -1159,4 +1159,318 @@ describe("App foundation", () => {
     });
     expect(await screen.findByText(/Unsupported file "notes.txt"/i)).toBeInTheDocument();
   });
+
+  it("investigates a selected interval on /telemetry and handles errors, retry, and unavailable evidence", async () => {
+    let investigateCalls = 0;
+
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/health")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "ok",
+              service: "satguard-inference-api",
+              version: "0.1.0",
+              runs_root: "artifacts/runs",
+              runs_root_exists: true,
+              available_runs: ["e1_f0_subset"],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              total_runs: 1,
+              runs: [
+                {
+                  run_id: "e1_f0_subset",
+                  model_type: "robust_zscore",
+                  timestamp_utc: "2026-12-08T00:00:00Z",
+                  dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+                  channel_ids: ["A-1"],
+                  n_features: 2,
+                  channel_feature_counts: { "A-1": 2 },
+                  window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                  threshold_config: { method: "quantile", quantile: 0.99 },
+                  evaluation_summary: null,
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs/e1_f0_subset")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: "e1_f0_subset",
+              model_type: "robust_zscore",
+              timestamp_utc: "2026-12-08T00:00:00Z",
+              dataset: { dataset_name: "smap_msl", subset: "SMAP", is_synthetic: false, n_channels: 1 },
+              channel_ids: ["A-1"],
+              n_features: 2,
+              channel_feature_counts: { "A-1": 2 },
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              threshold_config: { method: "quantile", quantile: 0.99 },
+              evaluation_summary: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.includes("/datasets/smap-msl/channels?")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              dataset: "smap_msl",
+              subset_policy: "smap_53",
+              total_channels: 1,
+              channels: [
+                { channel_id: "A-1", spacecraft: "SMAP", included: true, sample_count: 4, has_test_data: true, has_ground_truth: true, notes: null },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/datasets/smap-msl/channels/A-1/telemetry")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              channel_id: "A-1",
+              spacecraft: "SMAP",
+              split: "test",
+              n_timesteps: 4,
+              n_features: 2,
+              telemetry: [[0.1, 0.2], [4.5, 0.3], [4.2, 0.2], [0.2, 0.1]],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/datasets/smap-msl/channels/A-1/ground-truth")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              channel_id: "A-1",
+              spacecraft: "SMAP",
+              available: true,
+              num_values: 4,
+              intervals: [{ start_idx: 1, end_idx: 2, anomaly_class: "contextual" }],
+              reason: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/score")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: "e1_f0_subset",
+              channel_id: "A-1",
+              model_type: "robust_zscore",
+              n_timesteps: 4,
+              n_features: 2,
+              n_windows: 3,
+              threshold: 1.5,
+              threshold_method: "quantile",
+              window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+              interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+              window_start_indices: [0, 1, 2],
+              window_end_indices: [1, 2, 3],
+              window_scores: [0.5, 4.5, 0.6],
+              window_predictions: [false, true, false],
+              window_channel_scores: [[0.5, 0.1], [4.5, 0.2], [0.6, 0.1]],
+              timestep_scores: [0.5, 4.5, 4.5, 0.6],
+              timestep_predictions: [false, true, true, false],
+              intervals: [
+                {
+                  channel_id: "A-1",
+                  start_idx: 1,
+                  end_idx: 2,
+                  duration_steps: 2,
+                  max_score: 4.5,
+                  mean_score: 4.5,
+                  threshold: 1.5,
+                  n_anomalous_windows: 1,
+                  channel_scores: [4.5, 0.2],
+                },
+              ],
+              timestamps: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/investigate")) {
+        investigateCalls += 1;
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        expect(body.interval_index).toBe(0);
+        expect(body.include_ground_truth).toBe(true);
+
+        if (investigateCalls === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ detail: "Temporary investigation failure" }),
+              { status: 500, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+
+        const unavailableEvidence = investigateCalls >= 3;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              run_id: "e1_f0_subset",
+              channel_id: "A-1",
+              model_type: unavailableEvidence ? "isolation_forest" : "robust_zscore",
+              n_timesteps: 4,
+              n_features: 2,
+              n_intervals: 1,
+              include_ground_truth: true,
+              investigation_config: {
+                context_before_steps: 50,
+                context_after_steps: 50,
+                top_k_channels: 5,
+              },
+              reports: [
+                {
+                  interval: {
+                    channel_id: "A-1",
+                    start_idx: 1,
+                    end_idx: 2,
+                    duration_steps: 2,
+                    max_score: 4.5,
+                    mean_score: 4.5,
+                    threshold: 1.5,
+                    n_anomalous_windows: 1,
+                    channel_scores: unavailableEvidence ? null : [4.5, 0.2],
+                  },
+                  provenance: {
+                    run_id: "e1_f0_subset",
+                    channel_id: "A-1",
+                    model_type: unavailableEvidence ? "isolation_forest" : "robust_zscore",
+                    spacecraft: "SMAP",
+                    n_features: 1,
+                    feature_indices: [0],
+                    threshold: 1.5,
+                    threshold_method: "quantile",
+                    window_config: { window_length: 2, stride: 1, label_rule: "overlap_any" },
+                    interval_config: { merge_gap_steps: 0, min_interval_steps: 1 },
+                    run_config: { seed: 42 },
+                  },
+                  channel_evidence: unavailableEvidence
+                    ? {
+                        available: false,
+                        evidence_type: null,
+                        unavailable_reason:
+                          "Model type 'isolation_forest' does not emit per-feature scores.",
+                        ranked_channels: [],
+                        disclaimer:
+                          "Channel scores reflect model anomaly contributions only and do not diagnose physical root causes.",
+                      }
+                    : {
+                        available: true,
+                        evidence_type: "per_feature_score",
+                        unavailable_reason: null,
+                        ranked_channels: [
+                          {
+                            feature_index: 0,
+                            feature_name: "feature_0",
+                            contribution_score: 4.5,
+                            rank: 1,
+                            relative_share: 0.9574,
+                          },
+                        ],
+                        disclaimer:
+                          "Channel scores reflect model anomaly contributions only and do not diagnose physical root causes.",
+                      },
+                  context_window: {
+                    context_start_idx: 0,
+                    context_end_idx: 3,
+                    interval_start_idx: 1,
+                    interval_end_idx: 2,
+                    sample_indices: [0, 1, 2, 3],
+                    timestamps: null,
+                    telemetry: [[0.1, 0.2], [4.5, 0.3], [4.2, 0.2], [0.2, 0.1]],
+                    timestep_scores: [0.5, 4.5, 4.5, 0.6],
+                    timestep_predictions: [false, true, true, false],
+                    threshold: 1.5,
+                  },
+                  ground_truth_overlap: {
+                    available: true,
+                    unavailable_reason: null,
+                    matched_ground_truth: [
+                      {
+                        gt_start_idx: 1,
+                        gt_end_idx: 2,
+                        overlap_start_idx: 1,
+                        overlap_end_idx: 2,
+                        overlap_steps: 2,
+                        iou: 1.0,
+                        detection_delay_steps: 0,
+                      },
+                    ],
+                    total_overlap_steps: 2,
+                    classification: "true_positive_overlap",
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/telemetry"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const scoreBtn = await screen.findByRole("button", { name: "Score Channel" });
+    await waitFor(() => expect(scoreBtn).not.toBeDisabled());
+    fireEvent.click(scoreBtn);
+
+    const investigateBtn = await screen.findByRole("button", { name: "Investigate" });
+    fireEvent.click(investigateBtn);
+
+    // 1. Error state and Retry
+    expect(await screen.findByText("Investigation failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    // 2. Ranked evidence, provenance (feature_indices), and eval-only ground truth
+    expect(
+      await screen.findByText(/Interval Investigation: \[1, 2\]/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/feature_indices: \[0\]/i)).toBeInTheDocument();
+    expect(screen.getByText("feature_0")).toBeInTheDocument();
+    expect(
+      screen.getByText(/do not diagnose physical root causes/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("True Positive Overlap (Eval Ref)")).toBeInTheDocument();
+
+    // 3. Unavailable evidence (e.g., E2 isolation_forest) via Update Investigation
+    fireEvent.click(screen.getByRole("button", { name: "Update Investigation" }));
+    expect(
+      await screen.findByText("Channel evidence unavailable")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not emit per-feature scores/i)
+    ).toBeInTheDocument();
+
+    // 4. Close investigation panel
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(
+      screen.queryByText(/Interval Investigation: \[1, 2\]/i)
+    ).not.toBeInTheDocument();
+  });
 });

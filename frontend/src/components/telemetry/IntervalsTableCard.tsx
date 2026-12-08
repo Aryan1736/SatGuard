@@ -11,6 +11,8 @@ interface IntervalsTableCardProps {
   score: ScoreResponse;
   title?: string;
   headingId?: string;
+  selectedIntervalIndex?: number | null;
+  onInvestigateInterval?: (intervalIndex: number) => void;
 }
 
 function formatScore(value: number): string {
@@ -37,6 +39,8 @@ export function IntervalsTableCard({
   score,
   title,
   headingId,
+  selectedIntervalIndex = null,
+  onInvestigateInterval,
 }: IntervalsTableCardProps) {
   const resolvedHeadingId = headingId ?? `intervals-heading-${score.run_id}`;
   const [exportStatus, setExportStatus] = useState<{
@@ -135,22 +139,41 @@ export function IntervalsTableCard({
                 <th>Max Score</th>
                 <th>Mean Score</th>
                 <th>Top Features</th>
+                {onInvestigateInterval ? <th>Action</th> : null}
               </tr>
             </thead>
             <tbody>
-              {score.intervals.map((iv, idx) => (
-                <tr key={`${iv.start_idx}-${iv.end_idx}-${idx}`}>
-                  <td className="mono">
-                    [{iv.start_idx}, {iv.end_idx}]
-                  </td>
-                  <td className="mono">{iv.duration_steps}</td>
-                  <td className="mono">{formatScore(iv.max_score)}</td>
-                  <td className="mono">{formatScore(iv.mean_score)}</td>
-                  <td className="mono">
-                    {formatTopFeatures(iv.channel_scores)}
-                  </td>
-                </tr>
-              ))}
+              {score.intervals.map((iv, idx) => {
+                const isSelected = selectedIntervalIndex === idx;
+                return (
+                  <tr
+                    key={`${iv.start_idx}-${iv.end_idx}-${idx}`}
+                    className={isSelected ? "table-row--selected" : undefined}
+                  >
+                    <td className="mono">
+                      [{iv.start_idx}, {iv.end_idx}]
+                    </td>
+                    <td className="mono">{iv.duration_steps}</td>
+                    <td className="mono">{formatScore(iv.max_score)}</td>
+                    <td className="mono">{formatScore(iv.mean_score)}</td>
+                    <td className="mono">
+                      {formatTopFeatures(iv.channel_scores)}
+                    </td>
+                    {onInvestigateInterval ? (
+                      <td>
+                        <button
+                          type="button"
+                          className={`btn btn--sm${isSelected ? " btn--active" : ""}`}
+                          aria-pressed={isSelected}
+                          onClick={() => onInvestigateInterval(idx)}
+                        >
+                          {isSelected ? "Investigating" : "Investigate"}
+                        </button>
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

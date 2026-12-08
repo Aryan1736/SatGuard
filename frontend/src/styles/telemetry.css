@@ -181,3 +181,38 @@
     grid-template-columns: 1fr;
   }
 }
+
+.ts-overview-main .table-row--selected {
+  background-color: rgba(242, 92, 56, 0.12);
+}
+
+.ts-overview-main .investigation-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .investigation-controls .field {
+  min-width: 120px;
+}
+
+.ts-overview-main .investigation-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.ts-overview-main .evidence-bar-track {
+  width: 120px;
+  height: 8px;
+  background-color: var(--sg-surface-elevated);
+  border: 1px solid var(--sg-border-default);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.ts-overview-main .evidence-bar-fill {
+  height: 100%;
+  background-color: var(--sg-primary);
+}
