@@ -258,3 +258,162 @@ class DatasetGroundTruthResponse(BaseModel):
     num_values: int | None = None
     intervals: list[GroundTruthIntervalSchema] = Field(default_factory=list)
     reason: str | None = None
+
+
+class InvestigateRequest(ScoreRequest):
+    """Validated request payload for stateless interval investigation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    interval_index: StrictInt | None = Field(
+        default=None,
+        ge=0,
+        description="Optional 0-based index of a specific detected interval to investigate.",
+    )
+    context_before_steps: StrictInt = Field(
+        default=50,
+        ge=0,
+        description="Number of timesteps before the interval to include in context.",
+    )
+    context_after_steps: StrictInt = Field(
+        default=50,
+        ge=0,
+        description="Number of timesteps after the interval to include in context.",
+    )
+    top_k_channels: StrictInt | None = Field(
+        default=5,
+        ge=1,
+        description="Maximum number of ranked channel contributions to return (None for all).",
+    )
+    feature_names: list[str] | None = Field(
+        default=None,
+        description="Optional custom feature names matching n_features.",
+    )
+    include_ground_truth: bool = Field(
+        default=False,
+        description="Whether to attach evaluation-only ground-truth overlap from the bundled dataset.",
+    )
+
+
+class InvestigationConfigSchema(BaseModel):
+    """Serialized investigation configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    context_before_steps: int
+    context_after_steps: int
+    top_k_channels: int | None = None
+
+
+class ModelProvenanceSchema(BaseModel):
+    """Reproducibility provenance for an investigated interval (excludes local paths)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    channel_id: str
+    model_type: str
+    spacecraft: str | None = None
+    n_features: int
+    threshold: float
+    threshold_method: str
+    threshold_config: dict[str, Any] | None = None
+    window_config: WindowConfigSchema
+    interval_config: IntervalConfigSchema
+    run_config: dict[str, Any]
+    timestamp_utc: str | None = None
+
+
+class ChannelEvidenceItemSchema(BaseModel):
+    """Single ranked feature contribution item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    feature_index: int
+    feature_name: str
+    contribution_score: float
+    rank: int
+    relative_share: float | None = None
+
+
+class ChannelEvidenceSummarySchema(BaseModel):
+    """Ranked channel evidence or explicit unavailability notice."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    evidence_type: str | None = None
+    unavailable_reason: str | None = None
+    ranked_channels: list[ChannelEvidenceItemSchema]
+    disclaimer: str
+
+
+class TelemetryContextWindowSchema(BaseModel):
+    """Bounded raw telemetry and aligned score/prediction context."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    context_start_idx: int
+    context_end_idx: int
+    interval_start_idx: int
+    interval_end_idx: int
+    sample_indices: list[int]
+    timestamps: list[TimestampValue] | None = None
+    telemetry: list[list[float]]
+    timestep_scores: list[float]
+    timestep_predictions: list[bool]
+    threshold: float
+
+
+class GroundTruthOverlapItemSchema(BaseModel):
+    """Overlap details between a detected interval and one ground-truth interval."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gt_start_idx: int
+    gt_end_idx: int
+    overlap_start_idx: int
+    overlap_end_idx: int
+    overlap_steps: int
+    iou: float
+    detection_delay_steps: int
+
+
+class GroundTruthOverlapSummarySchema(BaseModel):
+    """Evaluation-only comparison against reference ground truth."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    unavailable_reason: str | None = None
+    matched_ground_truth: list[GroundTruthOverlapItemSchema]
+    total_overlap_steps: int
+    classification: str
+
+
+class IntervalInvestigationReportSchema(BaseModel):
+    """Complete evidence-based investigation report for one detected interval."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    interval: AnomalyIntervalSchema
+    provenance: ModelProvenanceSchema
+    channel_evidence: ChannelEvidenceSummarySchema
+    context_window: TelemetryContextWindowSchema
+    ground_truth_overlap: GroundTruthOverlapSummarySchema
+
+
+class InvestigateResponse(BaseModel):
+    """Validated response payload for POST /investigate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    channel_id: str
+    model_type: str
+    n_timesteps: int
+    n_features: int
+    n_intervals: int
+    include_ground_truth: bool
+    investigation_config: InvestigationConfigSchema
+    reports: list[IntervalInvestigationReportSchema]

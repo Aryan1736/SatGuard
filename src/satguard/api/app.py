@@ -23,6 +23,9 @@ from satguard.api.schemas import (
     DatasetTelemetryResponse,
     GroundTruthIntervalSchema,
     HealthResponse,
+    InvestigateRequest,
+    InvestigateResponse,
+    InvestigationConfigSchema,
     RunDatasetMetadataSchema,
     RunMetadataResponse,
     ScoreRequest,
@@ -31,7 +34,13 @@ from satguard.api.schemas import (
 )
 from satguard.data.ingest import DataIngestionError, load_label_records
 from satguard.data.preprocess import _validate_2d_finite
-from satguard.inference import ArtifactValidationError, score_channel_from_run
+from satguard.inference import (
+    ArtifactValidationError,
+    InvestigationConfig,
+    investigate_inference_result,
+    load_channel_artifacts,
+    score_channel_from_run,
+)
 
 logger = logging.getLogger("satguard.api")
 
@@ -715,6 +724,150 @@ def create_app(
             num_values=record.num_values,
             intervals=intervals,
             reason=None,
+        )
+
+    @application.post("/investigate", response_model=InvestigateResponse)
+    def investigate(payload: InvestigateRequest, request: Request) -> InvestigateResponse:
+        """Score telemetry and return evidence-based investigation reports for detected intervals."""
+        started = time.perf_counter()
+        root: Path = request.app.state.runs_root
+
+        try:
+            run_dir = _resolve_artifact_paths(
+                runs_root=root,
+                run_id=payload.run_id,
+                channel_id=payload.channel_id,
+            )
+        except HTTPException as exc:
+            logger.warning(
+                "Rejected unsafe artifact identifier run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc.detail,
+            )
+            raise
+
+        telemetry_arr = np.asarray(payload.telemetry, dtype=np.float64)
+        inv_cfg = InvestigationConfig(
+            context_before_steps=payload.context_before_steps,
+            context_after_steps=payload.context_after_steps,
+            top_k_channels=payload.top_k_channels,
+        )
+
+        try:
+            artifacts = load_channel_artifacts(run_dir=run_dir, channel_id=payload.channel_id)
+            score_result = score_channel_from_run(
+                run_dir=run_dir,
+                channel_id=payload.channel_id,
+                telemetry=telemetry_arr,
+                timestamps=payload.timestamps,
+                merge_gap_steps=payload.merge_gap_steps,
+                min_interval_steps=payload.min_interval_steps,
+            )
+
+            gt_intervals: tuple[tuple[int, int], ...] | None = None
+            if payload.include_ground_truth:
+                manifest_file: Path = request.app.state.manifest_path
+                data_dir: Path = request.app.state.data_root
+                if manifest_file.is_file() and data_dir.is_dir():
+                    try:
+                        gt_resp = get_dataset_channel_ground_truth(
+                            channel_id=payload.channel_id,
+                            request=request,
+                        )
+                        if (
+                            gt_resp.available
+                            and (
+                                gt_resp.num_values is None
+                                or gt_resp.num_values == score_result.n_timesteps
+                            )
+                            and all(
+                                0 <= item.start_idx <= item.end_idx < score_result.n_timesteps
+                                for item in gt_resp.intervals
+                            )
+                        ):
+                            gt_intervals = tuple(
+                                (item.start_idx, item.end_idx) for item in gt_resp.intervals
+                            )
+                    except HTTPException:
+                        gt_intervals = None
+
+            reports = investigate_inference_result(
+                result=score_result,
+                artifacts=artifacts,
+                telemetry=telemetry_arr,
+                interval_index=payload.interval_index,
+                ground_truth_intervals=gt_intervals,
+                feature_names=payload.feature_names,
+                config=inv_cfg,
+            )
+        except FileNotFoundError as exc:
+            logger.warning(
+                "Missing artifact for investigate run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc,
+            )
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    f"Artifacts not found for run_id={payload.run_id!r} "
+                    f"and channel_id={payload.channel_id!r}."
+                ),
+            ) from exc
+        except ArtifactValidationError as exc:
+            logger.error(
+                "Corrupt or inconsistent artifact for investigate run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    f"Corrupt or inconsistent artifact for run_id={payload.run_id!r} "
+                    f"and channel_id={payload.channel_id!r}: {exc}"
+                ),
+            ) from exc
+        except (ValueError, IndexError) as exc:
+            logger.warning(
+                "Invalid investigate payload for run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc,
+            )
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        serialized_reports: list[dict[str, Any]] = []
+        for rep in reports:
+            rep_dict = rep.to_dict()
+            rep_dict["provenance"].pop("run_dir", None)
+            serialized_reports.append(rep_dict)
+
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        logger.info(
+            "Investigated telemetry run_id=%r channel_id=%r model_type=%r n_timesteps=%d "
+            "n_intervals=%d n_reports=%d include_ground_truth=%s elapsed_ms=%.2f",
+            payload.run_id,
+            payload.channel_id,
+            score_result.model_type,
+            score_result.n_timesteps,
+            len(score_result.intervals),
+            len(serialized_reports),
+            payload.include_ground_truth,
+            elapsed_ms,
+        )
+
+        return InvestigateResponse(
+            run_id=payload.run_id,
+            channel_id=score_result.channel_id,
+            model_type=score_result.model_type,
+            n_timesteps=score_result.n_timesteps,
+            n_features=score_result.n_features,
+            n_intervals=len(score_result.intervals),
+            include_ground_truth=payload.include_ground_truth,
+            investigation_config=InvestigationConfigSchema(**inv_cfg.to_dict()),
+            reports=serialized_reports,
         )
 
     return application

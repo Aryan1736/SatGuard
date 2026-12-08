@@ -144,7 +144,7 @@ False positives and missed events should be inspectable. Any synthetic or illust
 
 ### 3.10 Implemented: Anomaly Investigation and Evidence-Based Explanations
 
-> **Status: Implemented & verified (`src/satguard/inference/investigation.py`).** Pure Python investigation layer; does not include FastAPI `/investigate` endpoints or claim physical root-cause diagnosis.
+> **Status: Implemented & verified (`src/satguard/inference/investigation.py`, exposed via `POST /investigate` in `src/satguard/api/app.py`).** Does not claim physical root-cause diagnosis.
 
 - **Public API:** `InvestigationConfig` (`context_before_steps=50`, `context_after_steps=50`, `top_k_channels=5`), `ModelProvenance`, `ChannelEvidenceItem`, `ChannelEvidenceSummary`, `TelemetryContextWindow`, `GroundTruthOverlapItem`, `GroundTruthOverlapSummary`, `IntervalInvestigationReport`, `build_model_provenance`, `rank_channel_evidence`, `extract_telemetry_context`, `compute_ground_truth_overlap`, `investigate_interval`, and `investigate_inference_result`, exported from `satguard.inference`.
 - **Connections to existing data structures:**

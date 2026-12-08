@@ -168,6 +168,7 @@ The FastAPI service (`src/satguard/api/app.py`) validates identifiers against pa
 | `GET /datasets/smap-msl/channels/{channel_id}/telemetry` | Held-out `test` split telemetry array for a manifest-validated channel |
 | `GET /datasets/smap-msl/channels/{channel_id}/ground-truth` | Reference anomaly intervals (or `available: false` with `reason` when excluded/ambiguous) |
 | `POST /score` | Score a telemetry batch against saved `(run_id, channel_id)` artifacts |
+| `POST /investigate` | Score a telemetry batch and return evidence-based `IntervalInvestigationReport` payloads |
 
 ### Example Requests
 
