@@ -418,3 +418,67 @@ class InvestigateResponse(BaseModel):
     include_ground_truth: bool
     investigation_config: InvestigationConfigSchema
     reports: list[IntervalInvestigationReportSchema]
+
+
+class StreamReplayRequest(ScoreRequest):
+    """Validated request payload for stateless chronological streaming replay."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    include_ground_truth: bool = Field(
+        default=False,
+        description="Whether to attach evaluation-only ground-truth comparison from the bundled dataset.",
+    )
+
+
+class StreamEmittedWindowStepSchema(BaseModel):
+    """Summary of a single window-emission step during chronological replay."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_idx: int
+    timestamp: TimestampValue | None = None
+    window_start_idx: int
+    window_end_idx: int
+    window_score: float
+    window_prediction: bool
+    window_channel_scores: list[float] | None = None
+    n_provisional_intervals: int
+    n_finalized_intervals: int
+
+
+class StreamGroundTruthComparisonSchema(BaseModel):
+    """Evaluation-only comparison of replayed detections against ground truth."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    n_timesteps_evaluated: int
+    ground_truth_intervals: list[list[int]]
+    channel_evaluation: dict[str, Any]
+    finalized_interval_gt_overlaps: int
+    finalized_interval_false_alarms: int
+
+
+class StreamReplayResponse(BaseModel):
+    """Validated response payload for POST /stream/replay."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    channel_id: str
+    model_type: str
+    n_timesteps: int
+    n_features: int
+    n_windows: int
+    threshold: float
+    threshold_method: str
+    window_config: WindowConfigSchema
+    interval_config: IntervalConfigSchema
+    include_ground_truth: bool
+    window_scores: list[float]
+    timestep_scores: list[float]
+    timestep_predictions: list[bool]
+    finalized_intervals: list[AnomalyIntervalSchema]
+    emitted_window_steps: list[StreamEmittedWindowStepSchema]
+    timestamps: list[TimestampValue] | None = None
+    ground_truth_comparison: StreamGroundTruthComparisonSchema | None = None

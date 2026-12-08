@@ -30,6 +30,8 @@ from satguard.api.schemas import (
     RunMetadataResponse,
     ScoreRequest,
     ScoreResponse,
+    StreamReplayRequest,
+    StreamReplayResponse,
     WindowConfigSchema,
 )
 from satguard.data.ingest import DataIngestionError, load_label_records
@@ -37,6 +39,8 @@ from satguard.data.preprocess import _validate_2d_finite
 from satguard.inference import (
     ArtifactValidationError,
     InvestigationConfig,
+    StreamingConfig,
+    StreamingTelemetrySession,
     investigate_inference_result,
     load_channel_artifacts,
     score_channel_from_run,
@@ -868,6 +872,182 @@ def create_app(
             include_ground_truth=payload.include_ground_truth,
             investigation_config=InvestigationConfigSchema(**inv_cfg.to_dict()),
             reports=serialized_reports,
+        )
+
+    @application.post("/stream/replay", response_model=StreamReplayResponse)
+    def stream_replay(payload: StreamReplayRequest, request: Request) -> StreamReplayResponse:
+        """Chronologically replay telemetry through StreamingTelemetrySession without server state."""
+        started = time.perf_counter()
+        root: Path = request.app.state.runs_root
+
+        try:
+            run_dir = _resolve_artifact_paths(
+                runs_root=root,
+                run_id=payload.run_id,
+                channel_id=payload.channel_id,
+            )
+        except HTTPException as exc:
+            logger.warning(
+                "Rejected unsafe artifact identifier run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc.detail,
+            )
+            raise
+
+        telemetry_arr = np.asarray(payload.telemetry, dtype=np.float64)
+
+        try:
+            artifacts = load_channel_artifacts(run_dir=run_dir, channel_id=payload.channel_id)
+            if telemetry_arr.shape[0] < artifacts.window_config.window_length:
+                raise ValueError(
+                    f"{payload.channel_id}.telemetry has length {telemetry_arr.shape[0]}, "
+                    f"which is shorter than required window_length={artifacts.window_config.window_length}."
+                )
+
+            gt_intervals: tuple[tuple[int, int], ...] | None = None
+            if payload.include_ground_truth:
+                manifest_file: Path = request.app.state.manifest_path
+                data_dir: Path = request.app.state.data_root
+                if manifest_file.is_file() and data_dir.is_dir():
+                    try:
+                        gt_resp = get_dataset_channel_ground_truth(
+                            channel_id=payload.channel_id,
+                            request=request,
+                        )
+                        if (
+                            gt_resp.available
+                            and (
+                                gt_resp.num_values is None
+                                or gt_resp.num_values == telemetry_arr.shape[0]
+                            )
+                            and all(
+                                0 <= item.start_idx <= item.end_idx < telemetry_arr.shape[0]
+                                for item in gt_resp.intervals
+                            )
+                        ):
+                            gt_intervals = tuple(
+                                (item.start_idx, item.end_idx) for item in gt_resp.intervals
+                            )
+                    except HTTPException:
+                        gt_intervals = None
+
+            session = StreamingTelemetrySession(
+                artifacts=artifacts,
+                config=StreamingConfig(
+                    merge_gap_steps=payload.merge_gap_steps,
+                    min_interval_steps=payload.min_interval_steps,
+                ),
+                ground_truth_intervals=gt_intervals,
+            )
+            session.load_sequence(telemetry_arr, timestamps=payload.timestamps)
+            steps = session.run()
+            summary = session.finalize()
+        except FileNotFoundError as exc:
+            logger.warning(
+                "Missing artifact for stream_replay run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc,
+            )
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    f"Artifacts not found for run_id={payload.run_id!r} "
+                    f"and channel_id={payload.channel_id!r}."
+                ),
+            ) from exc
+        except ArtifactValidationError as exc:
+            logger.error(
+                "Corrupt or inconsistent artifact for stream_replay run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    f"Corrupt or inconsistent artifact for run_id={payload.run_id!r} "
+                    f"and channel_id={payload.channel_id!r}: {exc}"
+                ),
+            ) from exc
+        except ValueError as exc:
+            logger.warning(
+                "Invalid stream_replay payload for run_id=%r channel_id=%r: %s",
+                payload.run_id,
+                payload.channel_id,
+                exc,
+            )
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        emitted_steps = [
+            {
+                "sample_idx": step.sample_idx,
+                "timestamp": step.timestamp,
+                "window_start_idx": step.window_start_idx,
+                "window_end_idx": step.window_end_idx,
+                "window_score": step.window_score,
+                "window_prediction": step.window_prediction,
+                "window_channel_scores": (
+                    list(step.window_channel_scores)
+                    if step.window_channel_scores is not None
+                    else None
+                ),
+                "n_provisional_intervals": len(step.provisional_intervals),
+                "n_finalized_intervals": len(step.finalized_intervals),
+            }
+            for step in steps
+            if step.window_emitted
+        ]
+
+        gt_cmp_payload: dict[str, Any] | None = None
+        if summary.ground_truth_comparison is not None:
+            cmp = summary.ground_truth_comparison
+            gt_cmp_payload = {
+                "n_timesteps_evaluated": cmp.n_timesteps_evaluated,
+                "ground_truth_intervals": [list(pair) for pair in cmp.ground_truth_intervals],
+                "channel_evaluation": cmp.channel_evaluation.to_dict(),
+                "finalized_interval_gt_overlaps": cmp.finalized_interval_gt_overlaps,
+                "finalized_interval_false_alarms": cmp.finalized_interval_false_alarms,
+            }
+
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        logger.info(
+            "Replayed telemetry run_id=%r channel_id=%r model_type=%r n_timesteps=%d "
+            "n_windows=%d n_intervals=%d include_ground_truth=%s elapsed_ms=%.2f",
+            payload.run_id,
+            payload.channel_id,
+            summary.model_type,
+            summary.n_timesteps,
+            summary.n_windows,
+            len(summary.finalized_intervals),
+            payload.include_ground_truth,
+            elapsed_ms,
+        )
+
+        return StreamReplayResponse(
+            run_id=payload.run_id,
+            channel_id=summary.channel_id,
+            model_type=summary.model_type,
+            n_timesteps=summary.n_timesteps,
+            n_features=summary.n_features,
+            n_windows=summary.n_windows,
+            threshold=summary.threshold,
+            threshold_method=summary.threshold_method,
+            window_config={
+                "window_length": summary.window_config.window_length,
+                "stride": summary.window_config.stride,
+                "label_rule": summary.window_config.label_rule,
+            },
+            interval_config=summary.interval_config.to_dict(),
+            include_ground_truth=payload.include_ground_truth,
+            window_scores=summary.window_scores.tolist(),
+            timestep_scores=summary.timestep_scores.tolist(),
+            timestep_predictions=summary.timestep_predictions.tolist(),
+            finalized_intervals=[i.to_dict() for i in summary.finalized_intervals],
+            emitted_window_steps=emitted_steps,
+            timestamps=list(summary.timestamps) if summary.timestamps is not None else None,
+            ground_truth_comparison=gt_cmp_payload,
         )
 
     return application

@@ -135,7 +135,7 @@ False positives and missed events should be inspectable. Any synthetic or illust
 
 ### 3.9 Implemented: Streaming Telemetry Simulation
 
-> **Status: Implemented & verified (`src/satguard/inference/streaming.py`).** Pure Python chronological replay over saved artifacts; does not include FastAPI replay endpoints or claim live spacecraft connectivity.
+> **Status: Implemented & verified (`src/satguard/inference/streaming.py`, exposed via stateless `POST /stream/replay` in `src/satguard/api/app.py`).** Pure Python chronological replay over saved artifacts (with stateless HTTP replay summary support); does not include WebSockets, server-side streaming sessions, or claim live spacecraft connectivity.
 
 - **Public API:** `StreamingConfig`, `ReplayState`, `StreamingStepResult`, `StreamingGroundTruthComparison`, `StreamingReplaySummary`, and `StreamingTelemetrySession` (`load_sequence`, `ingest_sample`, `step`, `run`, `pause`, `resume`, `reset`, `finalize`), exported from `satguard.inference`.
 - **Reused components:** `LoadedChannelArtifacts`, `_validate_2d_finite` / `_validate_timestamps`, `TelemetryScaler.transform`, `AnomalyDetector.score_windows`, saved validation `threshold`, `build_anomaly_intervals` (`IntervalConfig`), and `evaluate_channel` (for optional ground-truth comparison).
