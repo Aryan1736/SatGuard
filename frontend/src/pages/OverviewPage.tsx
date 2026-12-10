@@ -1,7 +1,4 @@
 import { Link } from "react-router-dom";
-import { LandingNavbar } from "../components/landing/LandingNavbar";
-import { SiteFooter } from "../components/landing/SiteFooter";
-import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { ApiHealthCard } from "../components/status/ApiHealthCard";
 import { DiscoveredRunsCard } from "../components/status/DiscoveredRunsCard";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
@@ -41,13 +38,7 @@ export function OverviewPage({ health }: OverviewPageProps) {
       : "—";
 
   return (
-    <div className="ts-landing-root">
-      <StarfieldCanvas />
-      <div className="ts-landing-content">
-        <LandingNavbar mode="workspace" />
-
-        <main className="ts-overview-main">
-          <div className="ts-container">
+    <>
             <header className="ov-page-header">
               <div className="ov-page-header-row">
                 <div>
@@ -212,11 +203,6 @@ export function OverviewPage({ health }: OverviewPageProps) {
                 </p>
               </section>
             </div>
-          </div>
-        </main>
-
-        <SiteFooter />
-      </div>
-    </div>
+    </>
   );
 }

@@ -189,6 +189,10 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
                 </a>
               );
             })}
+            <Link to="/demo" className="ts-nav-tile">
+              <span className="ts-tile-dot" aria-hidden="true" />
+              <span className="ts-tile-label">Demo Mode</span>
+            </Link>
             <Link to="/overview" className="ts-nav-tile ts-nav-tile--primary">
               <span className="ts-tile-dot" aria-hidden="true" />
               <span className="ts-tile-label">Mission Control</span>
@@ -291,6 +295,14 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
                   </a>
                 );
               })}
+              <Link
+                to="/demo"
+                className="ts-nav-tile ts-mobile-grid-item"
+                onClick={closeMenu}
+              >
+                <span className="ts-tile-dot" aria-hidden="true" />
+                <span className="ts-tile-label">Demo Mode</span>
+              </Link>
               <Link
                 to="/overview"
                 className="ts-nav-tile ts-nav-tile--primary ts-mobile-grid-item"

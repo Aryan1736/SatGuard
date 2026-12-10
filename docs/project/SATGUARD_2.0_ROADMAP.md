@@ -80,9 +80,16 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Missing artifacts and backend failures produce actionable messages rather than blank screens or stack traces.
 - Demo functionality is covered by tests.
 
-## Phase 3 — Frontend design system and navigation
+## Phase 3 — Frontend design system and navigation (`Complete`)
 
 **Branch:** `feat/frontend-redesign-shell`
+
+### Implementation notes (`2026-12-10`)
+
+- Consolidated `frontend/src/styles/tokens.css` and `frontend/src/styles/global.css` around `docs/design/DESIGN.md` (`#050506` near-black canvas, `#F25C38` warm orange-red accent, `#0B0B0E`/`#121217` dark surfaces, `1px` hairline borders, tabular numerals, and `prefers-reduced-motion` support), removing legacy `#58a6ff` blue tokens.
+- Evolved `frontend/src/components/layout/AppShell.tsx` into the single shared shell across all routes (`variant="landing"` for `/`; `variant="workspace"` with `56px` header, `236px` responsive sidebar, and `SiteFooter` for `/demo`, `/overview`, `/runs`, `/telemetry`, and `*`), retiring `StarfieldCanvas` from operational workspace pages and fixing the 404 recovery action (`Return to Mission Overview` -> `/overview`, `Return to Home` -> `/`).
+- Added reusable typed UI primitives in `frontend/src/components/ui/` (`Button`/`LinkButton`, `PageHeader`, `Panel`, `StatusBadge`, `StateNotice`) and unit tests in `frontend/src/AppShell.test.tsx`.
+- Verified with `npm run typecheck`, `npm test` (`50 passed`), `npm run build`, and live Browser QA across `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 

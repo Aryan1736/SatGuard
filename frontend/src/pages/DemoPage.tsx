@@ -3,9 +3,6 @@ import { Link } from "react-router-dom";
 import { ApiError, apiClient } from "../api/client";
 import type { DemoScenarioResponse, ScoreResponse } from "../api/types";
 import { GuidedOnboarding } from "../components/demo/GuidedOnboarding";
-import { LandingNavbar } from "../components/landing/LandingNavbar";
-import { SiteFooter } from "../components/landing/SiteFooter";
-import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import {
   IntervalInvestigationPanel,
   type InvestigationLoadState,
@@ -400,13 +397,7 @@ export function DemoPage() {
   );
 
   return (
-    <div className="ts-landing-root">
-      <StarfieldCanvas />
-      <div className="ts-landing-content">
-        <LandingNavbar mode="workspace" />
-
-        <main className="ts-overview-main">
-          <div className="ts-container">
+    <>
             <header className="ov-page-header">
               <div className="ov-page-header-row">
                 <div>
@@ -820,11 +811,6 @@ export function DemoPage() {
                 ) : null}
               </>
             ) : null}
-          </div>
-        </main>
-
-        <SiteFooter />
-      </div>
-    </div>
+    </>
   );
 }

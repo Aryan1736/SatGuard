@@ -41,6 +41,9 @@ export function SiteFooter() {
               <h3 className="ts-footer-col-title">WORKSPACE</h3>
               <ul className="ts-footer-list">
                 <li>
+                  <Link to="/demo">Demo Mode</Link>
+                </li>
+                <li>
                   <Link to="/overview">Mission Control</Link>
                 </li>
                 <li>

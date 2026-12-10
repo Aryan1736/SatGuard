@@ -1,8 +1,5 @@
 import { Link } from "react-router-dom";
-import { LandingNavbar } from "../components/landing/LandingNavbar";
-import { SiteFooter } from "../components/landing/SiteFooter";
 import { SpacecraftHero } from "../components/landing/SpacecraftHero";
-import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import "../styles/landing.css";
 
 const WORKFLOW_STEPS = [
@@ -78,13 +75,8 @@ const PIPELINE_CELLS = [
 
 export function LandingPage() {
   return (
-    <div className="ts-landing-root">
-      <StarfieldCanvas />
-      <div className="ts-landing-content">
-        <LandingNavbar />
-
-        <main>
-          {/* Asymmetric Editorial Hero */}
+    <>
+      {/* Asymmetric Editorial Hero */}
           <section className="ts-hero" aria-labelledby="hero-heading">
             <div className="ts-container ts-hero-grid">
               <div className="ts-hero-copy">
@@ -294,10 +286,6 @@ export function LandingPage() {
               </div>
             </div>
           </section>
-        </main>
-
-        <SiteFooter />
-      </div>
-    </div>
+    </>
   );
 }

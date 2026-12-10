@@ -1,7 +1,7 @@
 /* SatGuard /overview — Unified with Landing Page & DESIGN.md */
 
 .ts-overview-main {
-  padding: 40px 0 64px;
+  padding: 0;
 }
 
 .ov-page-header {
@@ -270,7 +270,7 @@
 
 @media (max-width: 639px) {
   .ts-overview-main {
-    padding: 28px 0 44px;
+    padding: 0;
   }
 
   .ov-summary-grid {

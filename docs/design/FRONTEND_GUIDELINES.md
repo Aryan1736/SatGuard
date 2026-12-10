@@ -4,9 +4,9 @@
 
 Retain SatGuard's existing deep-space identity and evolve it into a polished, restrained mission-control experience.
 
-- Deep navy / near-black foundations.
-- Controlled cyan/blue accents for navigation, focus, and informational states.
-- Clear semantic colors for normal, warning, and anomaly states.
+- Near-black foundations (`#050506` canvas, `#0B0B0E` / `#121217` surfaces) with crisp `1px` hairline borders.
+- Warm aerospace orange-red (`#F25C38`) primary accent for CTAs, section kickers, active navigation indicators, and model-detected anomaly intervals (do not introduce a competing cyan/blue design system).
+- Clear semantic colors for normal (`#3FB950`), warning/threshold (`#F59E0B`), anomaly (`#F25C38`), error (`#EF4444`), and benchmark ground-truth reference tracks (`#38BDF8`).
 - Strong typography hierarchy and generous chart space.
 - Subtle spatial/spacecraft visual details; decorative visuals must not compete with the task.
 
@@ -96,3 +96,14 @@ For frontend changes, run applicable:
 - `npm run build`
 
 Add or update component/workflow tests. Perform browser QA for layout and interaction changes at representative viewport sizes. Record any command that could not be run and why; do not claim it passed.
+
+## 9. Unified shell, design tokens, and UI primitives (Phase 3)
+
+- **Shared Shell (`frontend/src/components/layout/AppShell.tsx`):**
+  - `variant="landing"` wraps `/` with `LandingNavbar` (rectangular `DESIGN.md` nav tiles), full-bleed editorial sections, and `SiteFooter`.
+  - `variant="workspace"` wraps `/demo`, `/overview`, `/runs`, `/telemetry`, and `*` (`NotFoundPage`) with a `56px` sticky header (brand, API status badge, Refresh action, mobile/tablet drawer toggle), a `236px` left sidebar (desktop) / slide-out drawer (`< 1024px`), and `SiteFooter`. `StarfieldCanvas` is retired from operational workspace pages.
+- **Navigation Architecture:**
+  - **Primary:** `Home` (`/`), `Mission Overview` (`/overview`), `Analyze Telemetry` (`/telemetry`), `Experiment Runs` (`/runs`).
+  - **Secondary:** `Demo Mode` (`/demo`), `How SatGuard Works` (`/#telemetry-primer`).
+- **Consolidated Tokens (`frontend/src/styles/tokens.css`, `global.css`):** Canonical CSS custom properties aligned with `DESIGN.md` (`--bg-canvas`, `--bg-surface`, `--bg-surface-elevated`, `--border-*`, `--text-*`, `--accent-primary: #f25c38`, semantic status and chart tokens, spacing, radii, typography, and `prefers-reduced-motion` rules), with `--sg-*` aliases mapped to canonical tokens.
+- **Reusable UI Primitives (`frontend/src/components/ui/`):** `Button` / `LinkButton`, `PageHeader`, `Panel`, `StatusBadge`, and `StateNotice`.

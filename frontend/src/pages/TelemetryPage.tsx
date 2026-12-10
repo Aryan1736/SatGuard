@@ -9,9 +9,6 @@ import type {
   ScoreResponse,
   TelemetryUploadResponse,
 } from "../api/types";
-import { LandingNavbar } from "../components/landing/LandingNavbar";
-import { SiteFooter } from "../components/landing/SiteFooter";
-import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { RunFilterControls } from "../components/runs/RunFilterControls";
 import { IntervalsTableCard } from "../components/telemetry/IntervalsTableCard";
 import {
@@ -905,13 +902,7 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
   }, [featureCount]);
 
   return (
-    <div className="ts-landing-root">
-      <StarfieldCanvas />
-      <div className="ts-landing-content">
-        <LandingNavbar mode="workspace" />
-
-        <main className="ts-overview-main">
-          <div className="ts-container">
+    <>
             <header className="ov-page-header">
               <div className="ov-page-header-row">
                 <div>
@@ -1569,11 +1560,6 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                 />
               ) : null}
             </div>
-          </div>
-        </main>
-
-        <SiteFooter />
-      </div>
-    </div>
+    </>
   );
 }
