@@ -85,6 +85,8 @@ export interface RunMetadataResponse {
   channel_ids: string[];
   n_features: number | null;
   channel_feature_counts: Record<string, number>;
+  feature_indices?: number[] | null;
+  expected_input_n_features?: number | null;
   window_config: WindowConfigSchema;
   threshold_config: Record<string, unknown> | null;
   evaluation_summary: Record<string, unknown> | null;

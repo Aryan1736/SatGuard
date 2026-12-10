@@ -12,8 +12,8 @@ Base URL in local development is controlled by the frontend environment configur
 | `GET` | `/demo/scenario` | Resolve a self-contained demo scenario | Prefers verified NASA SMAP (`e4_forecasting_cnn_smap52` / `e1_robust_zscore_smap52` / `e3_reconstruction_autoencoder_smap52` on `P-1`), falls back to `synthetic_demo` (`SYN-1`), or returns `available: false` with recovery hints. |
 | `POST` | `/score` | Score a telemetry batch using saved artifacts | Requires a compatible `run_id` and `channel_id`. |
 | `GET` | `/runs` | List valid experiment runs | Optional filters: `model_type`, `dataset`, `q`. |
-| `GET` | `/runs/{run_id}` | Read metadata for one experiment run | Returns frontend-facing run metadata. |
-| `POST` | `/telemetry/upload` | Parse and validate an uploaded `.npy` or `.csv` file | Multipart upload; does not persist the uploaded file. Optional `run_id` and `channel_id` must be supplied together for artifact compatibility validation. |
+| `GET` | `/runs/{run_id}` | Read metadata for one experiment run | Returns frontend-facing run metadata including optional `feature_indices` and `expected_input_n_features`. |
+| `POST` | `/telemetry/upload` | Parse and validate an uploaded `.npy` or `.csv` file | Multipart upload; does not persist the uploaded file. Optional `run_id` and `channel_id` must be supplied together for artifact compatibility validation via `select_model_features`. |
 | `GET` | `/datasets/smap-msl/channels` | List manifest-backed SMAP/MSL channels | Optional `included_only` query parameter. |
 | `GET` | `/datasets/smap-msl/channels/{channel_id}/telemetry` | Read held-out test telemetry for a manifest-validated channel | Read-only test split. |
 | `GET` | `/datasets/smap-msl/channels/{channel_id}/ground-truth` | Read ground-truth intervals for a channel | Availability depends on labels and manifest/data files. |

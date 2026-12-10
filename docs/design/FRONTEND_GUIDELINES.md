@@ -107,3 +107,13 @@ Add or update component/workflow tests. Perform browser QA for layout and intera
   - **Secondary:** `Demo Mode` (`/demo`), `How SatGuard Works` (`/#telemetry-primer`).
 - **Consolidated Tokens (`frontend/src/styles/tokens.css`, `global.css`):** Canonical CSS custom properties aligned with `DESIGN.md` (`--bg-canvas`, `--bg-surface`, `--bg-surface-elevated`, `--border-*`, `--text-*`, `--accent-primary: #f25c38`, semantic status and chart tokens, spacing, radii, typography, and `prefers-reduced-motion` rules), with `--sg-*` aliases mapped to canonical tokens.
 - **Reusable UI Primitives (`frontend/src/components/ui/`):** `Button` / `LinkButton`, `PageHeader`, `Panel`, `StatusBadge`, and `StateNotice`.
+
+## 10. Analyze Telemetry workflow decomposition (Phase 4)
+
+- **Hooks (`frontend/src/hooks/`):**
+  - `useDatasetChannels.ts`: fetches `GET /datasets/smap-msl/channels` with `includedOnly`, `AbortController` cleanup, and manual retry.
+  - `useTelemetryUpload.ts`: validates `.npy`/`.csv` extension, non-empty size, and `10 MiB` cap client-side before calling `POST /telemetry/upload`.
+  - `useTelemetryScoring.ts`: orchestrates `POST /score`, `POST /stream/replay`, and `POST /investigate` with generation refs, `AbortController`s, user cancellation, and stale-response protection.
+- **Workflow Components (`frontend/src/components/telemetry/`):**
+  - `DataSourceSelector.tsx`, `DatasetChannelSelector.tsx`, `RunSelector.tsx`, `TelemetryUploadPanel.tsx`, `AnalysisConfiguration.tsx`, `AdvancedOptions.tsx`, and `AnalysisSummary.tsx`.
+- **Page Orchestrator (`frontend/src/pages/TelemetryPage.tsx`):** Synchronizes `?run=`, `?runB=`, and `?channel=` URL parameters and composes the guided workflow with the existing results, comparison, replay, and investigation views.

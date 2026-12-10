@@ -194,6 +194,8 @@ class RunMetadataResponse(BaseModel):
     channel_ids: list[str]
     n_features: int | None = None
     channel_feature_counts: dict[str, int] = Field(default_factory=dict)
+    feature_indices: list[int] | None = None
+    expected_input_n_features: int | None = None
     window_config: WindowConfigSchema
     threshold_config: dict[str, Any] | None = None
     evaluation_summary: dict[str, Any] | None = None

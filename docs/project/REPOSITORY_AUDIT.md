@@ -130,7 +130,7 @@ All endpoints verified against [`src/satguard/api/app.py`](../../src/satguard/ap
 
 - All 10 FastAPI endpoints in `src/satguard/api/app.py` have matching TypeScript types in `frontend/src/api/types.ts` and guarded client methods in `frontend/src/api/client.ts`.
 - Local development uses Vite's `/api` proxy (`frontend/vite.config.ts`) forwarding to `VITE_DEV_PROXY_TARGET` (`http://localhost:8000` default), while `CORSMiddleware` in `app.py` also allows `http://localhost:5173` and `http://127.0.0.1:5173` by default.
-- **Known API/UI feature-subset gap (verified in `app.py`):** `RunMetadataResponse` (`GET /runs`, `GET /runs/{run_id}`) does not expose `feature_indices` or `expected_input_n_features`, and `POST /telemetry/upload` checks `parsed.n_features != artifacts.n_features` rather than `expected_input_n_features` when `run_id` and `channel_id` are provided.
+- **Known API/UI feature-subset gap (resolved in Phase 4):** `RunMetadataResponse` (`GET /runs`, `GET /runs/{run_id}`) now exposes optional `feature_indices` and `expected_input_n_features`, and `POST /telemetry/upload` validates uploaded telemetry width using `select_model_features` so M1 `feature_indices` runs match `POST /score`.
 
 ---
 

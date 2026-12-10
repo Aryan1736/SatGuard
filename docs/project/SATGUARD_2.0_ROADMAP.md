@@ -106,9 +106,16 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Keyboard focus, contrast, labels, and semantic controls are addressed.
 - Existing routes and API behavior remain functional.
 
-## Phase 4 — Analyze Telemetry workflow
+## Phase 4 — Analyze Telemetry workflow (`Complete`)
 
 **Branch:** `feat/telemetry-analysis-workflow`
+
+### Implementation notes (`2026-12-10`)
+
+- Decomposed `frontend/src/pages/TelemetryPage.tsx` (reduced from 1,565 lines to a thin workflow orchestrator) into focused hooks (`useDatasetChannels.ts`, `useTelemetryUpload.ts`, `useTelemetryScoring.ts`) and components (`DataSourceSelector.tsx`, `DatasetChannelSelector.tsx`, `RunSelector.tsx`, `AnalysisConfiguration.tsx`, `AdvancedOptions.tsx`, `AnalysisSummary.tsx`).
+- Implemented the guided workflow: Step 1 (three clear paths: `Bundled SMAP/MSL`, `Custom Upload (.npy / .csv)`, `Existing Model Run`), Steps 2–4 (beginner defaults, progressive disclosure `AdvancedOptions`, pre-execution validation, execution + `Cancel` + `Retry`), and Step 5 (`AnalysisSummary` transition to existing results, comparison, replay, investigation, and export).
+- Exposed optional `feature_indices` and `expected_input_n_features` on `RunMetadataResponse` (`src/satguard/api/schemas.py`, `app.py`, `frontend/src/api/types.ts`) and aligned `POST /telemetry/upload` with `select_model_features` so M1 `feature_indices` runs validate upload dimensions identically to `POST /score`.
+- Verified with `.venv\Scripts\python.exe -m pytest -q` (`131 passed, 2 skipped`), `npm run typecheck`, `npm test` (`54 passed`), `npm run build`, and live Browser QA at `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 

@@ -252,3 +252,54 @@ def test_api_score_and_investigate_with_feature_indices_and_smap_width_check(tmp
     assert inv_body["reports"][0]["provenance"]["feature_indices"] == [0]
     assert len(inv_body["reports"][0]["context_window"]["telemetry"][0]) == 25
     assert inv_body["reports"][0]["channel_evidence"]["ranked_channels"][0]["feature_index"] == 0
+
+
+def test_api_run_metadata_and_upload_expose_and_enforce_expected_input_features(
+    tmp_path: Path,
+) -> None:
+    """GET /runs/{run_id} exposes feature_indices & expected_input_n_features, and /telemetry/upload enforces them."""
+    import io
+
+    runs_root = tmp_path / "runs"
+    run_dir, channels = _make_full_and_subset_runs(
+        runs_root,
+        feature_indices=(0,),
+        dataset_name="smap_msl",
+        spacecraft="SMAP",
+    )
+    ch = channels[0]
+    summary_path = run_dir / "run_summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary["config"]["dataset_name"] = "smap_msl"
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+
+    client = TestClient(create_app(runs_root=runs_root))
+    meta_resp = client.get("/runs/subset_run")
+    assert meta_resp.status_code == 200
+    meta = meta_resp.json()
+    assert meta["n_features"] == 1
+    assert meta["feature_indices"] == [0]
+    assert meta["expected_input_n_features"] == 25
+
+    # Pre-sliced 1-feature upload must be rejected (422)
+    buf_1 = io.BytesIO()
+    np.save(buf_1, ch.test[:, :1], allow_pickle=False)
+    bad_upload = client.post(
+        "/telemetry/upload",
+        data={"run_id": "subset_run", "channel_id": ch.channel_id},
+        files={"file": ("presliced.npy", buf_1.getvalue(), "application/octet-stream")},
+    )
+    assert bad_upload.status_code == 422
+
+    # Full 25-feature upload must succeed (200)
+    full_25 = np.zeros((ch.test.shape[0], 25), dtype=np.float64)
+    full_25[:, 0] = ch.test[:, 0]
+    buf_25 = io.BytesIO()
+    np.save(buf_25, full_25, allow_pickle=False)
+    ok_upload = client.post(
+        "/telemetry/upload",
+        data={"run_id": "subset_run", "channel_id": ch.channel_id},
+        files={"file": ("full25.npy", buf_25.getvalue(), "application/octet-stream")},
+    )
+    assert ok_upload.status_code == 200
+    assert ok_upload.json()["n_features"] == 25

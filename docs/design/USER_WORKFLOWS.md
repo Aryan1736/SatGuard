@@ -27,17 +27,15 @@ Do not create a navigation item unless it has a meaningful user task and impleme
 
 The default journey should not require training, editing YAML, selecting thresholds, or understanding model internals.
 
-## 3. Custom telemetry journey
+## 3. Analyze Telemetry guided workflow (Implemented in `/telemetry`)
 
-1. Open Analyze Telemetry and choose **Upload my data**.
-2. Show supported file types, size limits, expected shape/columns, and any timestamp requirements before the user selects a file.
-3. Validate the file and show a preview/summary of the parsed data.
-4. Explain validation failures in actionable language (for example, missing values, unsupported extension, invalid dimensions, or incompatible feature count).
-5. Present a recommended default model/run only when a compatible artifact is available.
-6. Put advanced options behind an explicit disclosure control.
-7. Run the analysis and show progress/errors.
-8. Present results and investigation evidence.
-9. Allow export where supported.
+1. Open **Analyze Telemetry** (`/telemetry`) and follow the 4-stage progress rail (`1. Source` → `2. Configure` → `3. Execute` → `4. Results`).
+2. **Step 1 — Choose a data source** via three clear paths:
+   - **Path A (`Bundled SMAP/MSL`):** Browse manifest-backed NASA SMAP/MSL channels, inspect spacecraft/sample/test-split/ground-truth availability, and select a target model run.
+   - **Path B (`Custom Upload (.npy / .csv)`):** Review file requirements (`.csv` or `.npy` with `allow_pickle=False`, 2D finite numeric matrix, `10 MiB` max, non-persisted session-only notice), upload & validate against the selected `(run_id, channel_id)` artifact.
+   - **Path C (`Existing Model Run`):** Filter and inspect trained runs (`model_type`, dataset, window/stride, expected input features, trained channels) before selecting a compatible channel.
+3. **Steps 2–4 — Configure, validate, and execute:** Review the beginner-friendly selection summary and pre-execution validation checks; optionally expand **Advanced Options** for `merge_gap_steps`, `min_interval_steps`, investigation context windows, `top_k_channels`, ground-truth overlap, or two-run comparison; execute `POST /score` (or `POST /stream/replay`) with `Cancel` and `Retry` support.
+4. **Step 5 — Continue to results:** Review the completion banner, `ScoreTimelineChart`, `IntervalsTableCard` (with CSV/JSON export), `RunComparisonView`, `StreamReplayPlayer`, and `IntervalInvestigationPanel`.
 
 Never imply that an arbitrary CSV is compatible until the actual upload parser and model artifact constraints have been checked.
 

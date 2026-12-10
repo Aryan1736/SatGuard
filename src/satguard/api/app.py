@@ -53,6 +53,11 @@ from satguard.inference import (
     load_channel_artifacts,
     score_channel_from_run,
 )
+from satguard.inference.artifacts import (
+    _parse_feature_indices,
+    _resolve_expected_input_n_features,
+    select_model_features,
+)
 from satguard.training.experiment import generate_synthetic_channels
 
 logger = logging.getLogger("satguard.api")
@@ -290,6 +295,36 @@ def _read_run_metadata(runs_root: Path, run_id: str) -> RunMetadataResponse:
     unique_counts = set(channel_feature_counts.values())
     n_features = next(iter(unique_counts)) if len(unique_counts) == 1 else None
 
+    feature_indices_list: list[int] | None = None
+    expected_input_n_features: int | None = None
+    if n_features is not None:
+        try:
+            parsed_indices = _parse_feature_indices(
+                payload,
+                expected_n_features=n_features,
+                channel_id=channel_ids[0],
+            )
+            if parsed_indices is not None:
+                feature_indices_list = list(parsed_indices)
+                first_channel_rec = next(
+                    (
+                        rec
+                        for rec in channels
+                        if isinstance(rec, dict) and str(rec.get("channel_id")) == channel_ids[0]
+                    ),
+                    {},
+                )
+                expected_input_n_features = _resolve_expected_input_n_features(
+                    payload,
+                    channel_record=first_channel_rec if isinstance(first_channel_rec, dict) else {},
+                    feature_indices=parsed_indices,
+                )
+        except ArtifactValidationError:
+            feature_indices_list = None
+            expected_input_n_features = None
+    if expected_input_n_features is None and n_features is not None and feature_indices_list is None:
+        expected_input_n_features = n_features
+
     threshold_cfg = config.get("threshold")
     agg_metrics = payload.get("aggregate_metrics")
 
@@ -310,6 +345,8 @@ def _read_run_metadata(runs_root: Path, run_id: str) -> RunMetadataResponse:
         channel_ids=channel_ids,
         n_features=n_features,
         channel_feature_counts=channel_feature_counts,
+        feature_indices=feature_indices_list,
+        expected_input_n_features=expected_input_n_features,
         window_config=window_config,
         threshold_config=threshold_cfg if isinstance(threshold_cfg, dict) else None,
         evaluation_summary=agg_metrics if isinstance(agg_metrics, dict) else None,
@@ -794,15 +831,14 @@ def create_app(
                     ),
                 ) from exc
 
-            if parsed.n_features != artifacts.n_features:
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        f"Uploaded telemetry feature count ({parsed.n_features}) does not match "
-                        f"saved artifact feature count ({artifacts.n_features}) for "
-                        f"({clean_run_id!r}, {clean_channel_id!r})."
-                    ),
+            try:
+                select_model_features(
+                    parsed.telemetry,
+                    artifacts,
+                    context=f"Uploaded telemetry for ({clean_run_id!r}, {clean_channel_id!r})",
                 )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             if parsed.n_timesteps < artifacts.window_config.window_length:
                 raise HTTPException(
                     status_code=422,
