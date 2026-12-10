@@ -48,9 +48,15 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Existing features are not accidentally marked complete or removed.
 - No application behavior is changed in this documentation-only phase.
 
-## Phase 2 — Demo Mode and onboarding
+## Phase 2 — Demo Mode and onboarding (`Complete`)
 
 **Branch:** `feat/demo-mode-onboarding`
+
+### Implementation notes (`2026-12-10`)
+
+- Added `GET /demo/scenario` (`DemoScenarioResponse`) in `src/satguard/api/app.py` and `src/satguard/api/schemas.py`. It resolves a verified NASA SMAP benchmark scenario (`P-1` with `e4_forecasting_cnn_smap52`, `e1_robust_zscore_smap52`, or `e3_reconstruction_autoencoder_smap52`) when artifacts and raw data are present, falls back to the deterministic `synthetic_demo` (`SYN-1`, `robust_zscore`, `seed=42`) when only synthetic artifacts exist, and returns `available: false` with actionable recovery instructions otherwise.
+- Added `/demo` (`DemoPage.tsx`), `GuidedOnboarding.tsx` (skippable/reopenable 5-concept walkthrough), and updated `LandingPage.tsx` with a prominent **Try Demo** CTA while preserving all existing routes (`/overview`, `/runs`, `/telemetry`) and `TelemetryPage.tsx`.
+- Verified with `pytest -q` (`130 passed, 2 skipped`), `npm run typecheck`, `npm test` (`48 passed`), `npm run build`, and live Browser QA at `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 
@@ -74,9 +80,16 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Missing artifacts and backend failures produce actionable messages rather than blank screens or stack traces.
 - Demo functionality is covered by tests.
 
-## Phase 3 — Frontend design system and navigation
+## Phase 3 — Frontend design system and navigation (`Complete`)
 
 **Branch:** `feat/frontend-redesign-shell`
+
+### Implementation notes (`2026-12-10`)
+
+- Consolidated `frontend/src/styles/tokens.css` and `frontend/src/styles/global.css` around `docs/design/DESIGN.md` (`#050506` near-black canvas, `#F25C38` warm orange-red accent, `#0B0B0E`/`#121217` dark surfaces, `1px` hairline borders, tabular numerals, and `prefers-reduced-motion` support), removing legacy `#58a6ff` blue tokens.
+- Evolved `frontend/src/components/layout/AppShell.tsx` into the single shared shell across all routes (`variant="landing"` for `/`; `variant="workspace"` with `56px` header, `236px` responsive sidebar, and `SiteFooter` for `/demo`, `/overview`, `/runs`, `/telemetry`, and `*`), retiring `StarfieldCanvas` from operational workspace pages and fixing the 404 recovery action (`Return to Mission Overview` -> `/overview`, `Return to Home` -> `/`).
+- Added reusable typed UI primitives in `frontend/src/components/ui/` (`Button`/`LinkButton`, `PageHeader`, `Panel`, `StatusBadge`, `StateNotice`) and unit tests in `frontend/src/AppShell.test.tsx`.
+- Verified with `npm run typecheck`, `npm test` (`50 passed`), `npm run build`, and live Browser QA across `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 
@@ -93,9 +106,16 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Keyboard focus, contrast, labels, and semantic controls are addressed.
 - Existing routes and API behavior remain functional.
 
-## Phase 4 — Analyze Telemetry workflow
+## Phase 4 — Analyze Telemetry workflow (`Complete`)
 
 **Branch:** `feat/telemetry-analysis-workflow`
+
+### Implementation notes (`2026-12-10`)
+
+- Decomposed `frontend/src/pages/TelemetryPage.tsx` (reduced from 1,565 lines to a thin workflow orchestrator) into focused hooks (`useDatasetChannels.ts`, `useTelemetryUpload.ts`, `useTelemetryScoring.ts`) and components (`DataSourceSelector.tsx`, `DatasetChannelSelector.tsx`, `RunSelector.tsx`, `AnalysisConfiguration.tsx`, `AdvancedOptions.tsx`, `AnalysisSummary.tsx`).
+- Implemented the guided workflow: Step 1 (three clear paths: `Bundled SMAP/MSL`, `Custom Upload (.npy / .csv)`, `Existing Model Run`), Steps 2–4 (beginner defaults, progressive disclosure `AdvancedOptions`, pre-execution validation, execution + `Cancel` + `Retry`), and Step 5 (`AnalysisSummary` transition to existing results, comparison, replay, investigation, and export).
+- Exposed optional `feature_indices` and `expected_input_n_features` on `RunMetadataResponse` (`src/satguard/api/schemas.py`, `app.py`, `frontend/src/api/types.ts`) and aligned `POST /telemetry/upload` with `select_model_features` so M1 `feature_indices` runs validate upload dimensions identically to `POST /score`.
+- Verified with `.venv\Scripts\python.exe -m pytest -q` (`131 passed, 2 skipped`), `npm run typecheck`, `npm test` (`54 passed`), `npm run build`, and live Browser QA at `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 
@@ -111,9 +131,18 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Existing scoring, upload, run selection, and comparison behavior is preserved where applicable.
 - Component tests and workflow-level tests cover the primary path and failure cases.
 
-## Phase 5 — Results and anomaly investigation
+## Phase 5 — Results and anomaly investigation (`Complete`)
 
 **Branch:** `feat/anomaly-investigation-ui`
+
+### Implementation notes (`2026-12-10`)
+
+- Redesigned the results overview (`AnalysisSummary.tsx`) to present dataset/channel context, model/run provenance, detected interval and anomalous-timestep counts, peak/mean score vs. saved threshold, ground-truth reference breakdown (including missed ground-truth intervals and explicit unavailable/not-applicable states), and optional run-level benchmark context from `run_summary.json`. Zero detections are presented as a valid `Within Threshold` outcome.
+- Enhanced `ScoreTimelineChart.tsx` with interactive hover timestep score readouts, crosshair tracking, `indexOffset` support for true sample index alignment in context windows, and clickable/keyboard-accessible detected interval bands synchronized with `IntervalsTableCard.tsx` and `IntervalInvestigationPanel.tsx`.
+- Added pure overlap/summary helpers in `frontend/src/utils/intervalOverlap.ts` (`computeScoreSummaryStats`, `computeIntervalGroundTruthSummary`, `computeChannelGroundTruthBreakdown`) and updated `IntervalsTableCard.tsx` to display ground-truth overlap and detection delay alongside CSV/JSON exports.
+- Redesigned `IntervalInvestigationPanel.tsx` with structured Interval Overview, Ranked Channel Evidence (non-causal attribution disclaimer), aligned Bounded Telemetry Context Window (`indexOffset`), Ground-Truth Overlap, and `Previous Interval` / `Next Interval` navigation.
+- Enhanced `StreamReplayPlayer.tsx` (step scrubber, completion banner, synchronized chart selection) and `RunComparisonView.tsx` (side-by-side metrics table, ground-truth breakdown, and agreement-does-not-equal-correctness disclaimer), and fixed responsive CSS grid containment (`minmax(0, 1fr)`, `min-width: 0`, `overflow-wrap: anywhere`) in `overview.css` and `telemetry.css`.
+- Verified with `npm run typecheck`, `npm test` (`66 passed`), `npm run build`, and live Browser QA against real SMAP artifacts (`e4_forecasting_cnn_smap52`, `e3_reconstruction_autoencoder_smap52`, `P-1`) at `1440×900`, `768×1024`, and `390×844` with 0 console errors.
 
 ### Scope
 
@@ -131,9 +160,15 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - False positives and missed anomalies are not hidden where evaluation context is shown.
 - No UI copy implies a proven fault or root-cause diagnosis.
 
-## Phase 6 — Research & Models
+## Phase 6 — Research & Models (`Complete`)
 
 **Branch:** `feat/research-dashboard`
+
+### Implementation notes (`2026-12-10`)
+
+- Added read-only research endpoints in `src/satguard/api/app.py` and `src/satguard/api/schemas.py`: `GET /research/artifacts` (serves recorded `leaderboard.json`, `sensitivity_aggregate.csv`, and `ablation_summary*.json` with explicit `available: false` when missing) and `GET /runs/{run_id}/evaluation` (extracts per-channel evaluation metrics from `run_summary.json` without model loading), verified in `tests/test_research_api.py`.
+- Added `/research` (`ResearchPage.tsx`) and **Research & Models** navigation in `AppShell.tsx`, composed of `ResearchOverviewSection`, `ModelCatalogSection` (5 implemented detectors), `DatasetCatalogSection` (SMAP, MSL, Synthetic Demo), `ExperimentRunsSection`, `EvaluationComparisonSection` (SMAP/MSL separation, protocol mismatch notice, SVG charts, explicit unavailable notice for uncomputed Point-Adjusted and ROC-AUC/PR-AUC metrics), `PerChannelSection`, `ThresholdSensitivitySection`, `AblationStudiesSection`, and `ResearchModePanel`.
+- Verified with `.venv\Scripts\python.exe -m pytest -q` (`134 passed, 2 skipped`), `npm run typecheck`, `npm test` (`69 passed`), `npm run build`, and live Browser QA across `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 
@@ -150,9 +185,16 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Metrics are explained and not reduced to an unqualified single winner.
 - The UI distinguishes missing results from zero-valued results.
 
-## Phase 7 — Complete installation and release
+## Phase 7 — Complete installation and release (`Complete`)
 
 **Branch:** `feat/one-command-setup`
+
+### Implementation notes (`2026-12-10`)
+
+- Completed full-stack Docker Compose setup (`docker-compose.yml`, `Dockerfile`, `scripts/docker-entrypoint.sh`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `.dockerignore`, `.env.example`, and optional `scripts/start-satguard.ps1`) serving the Nginx-proxied React frontend at `http://localhost:3000` and FastAPI backend at `:8000` with named persistent volumes (`satguard_artifacts`, `satguard_data`) and health checks.
+- Ensured reproducible Demo Mode on clean checkouts by pre-seeding `synthetic_demo` (`SYN-1`, `seed=42`, `RobustZScoreBaseline`) during image build and auto-seeding at container startup when missing, while preserving NASA SMAP `P-1` preference when genuine NASA data/artifacts are mounted.
+- Added `tests/test_demo_reproducibility.py`, GitHub Actions CI (`.github/workflows/ci.yml`), and rewrote `README.md` alongside updates to `docs/getting-started/DEVELOPMENT.md`, `docs/architecture/ARCHITECTURE.md`, and `docs/architecture/API_REFERENCE.md`.
+- Verified with `.venv\Scripts\python.exe -m pytest -q` (`136 passed, 2 skipped`), `npm run typecheck`, `npm test` (`69 passed`), `npm run build`, `docker compose config --quiet`, and live Browser QA across `1440×900`, `768×1024`, and `390×844` (Note: `docker compose up --build` could not be executed locally because the Docker Desktop daemon was not running in this environment).
 
 ### Scope
 

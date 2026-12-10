@@ -21,6 +21,7 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
 
   const isWorkspace = mode === "workspace";
   const { pathname, hash } = useLocation();
+  const isDemo = pathname === "/demo";
   const isOverview = pathname === "/overview";
   const isRuns = pathname === "/runs";
   const isTelemetry = pathname === "/telemetry";
@@ -139,6 +140,14 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
               <span className="ts-tile-label">Home</span>
             </Link>
             <Link
+              to="/demo"
+              className={`ts-nav-tile${isDemo ? " ts-nav-tile--active" : ""}`}
+              aria-current={isDemo ? "page" : undefined}
+            >
+              <span className="ts-tile-dot" aria-hidden="true" />
+              <span className="ts-tile-label">Demo</span>
+            </Link>
+            <Link
               to="/overview"
               className={`ts-nav-tile${isOverview ? " ts-nav-tile--active" : ""}`}
               aria-current={isOverview ? "page" : undefined}
@@ -180,6 +189,10 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
                 </a>
               );
             })}
+            <Link to="/demo" className="ts-nav-tile">
+              <span className="ts-tile-dot" aria-hidden="true" />
+              <span className="ts-tile-label">Demo Mode</span>
+            </Link>
             <Link to="/overview" className="ts-nav-tile ts-nav-tile--primary">
               <span className="ts-tile-dot" aria-hidden="true" />
               <span className="ts-tile-label">Mission Control</span>
@@ -229,6 +242,15 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
                 <span className="ts-tile-label">Home</span>
               </Link>
               <Link
+                to="/demo"
+                className={`ts-nav-tile ts-mobile-grid-item${isDemo ? " ts-nav-tile--active" : ""}`}
+                aria-current={isDemo ? "page" : undefined}
+                onClick={closeMenu}
+              >
+                <span className="ts-tile-dot" aria-hidden="true" />
+                <span className="ts-tile-label">Demo</span>
+              </Link>
+              <Link
                 to="/overview"
                 className={`ts-nav-tile ts-mobile-grid-item${isOverview ? " ts-nav-tile--active" : ""}`}
                 aria-current={isOverview ? "page" : undefined}
@@ -273,6 +295,14 @@ export function LandingNavbar({ mode = "landing" }: LandingNavbarProps) {
                   </a>
                 );
               })}
+              <Link
+                to="/demo"
+                className="ts-nav-tile ts-mobile-grid-item"
+                onClick={closeMenu}
+              >
+                <span className="ts-tile-dot" aria-hidden="true" />
+                <span className="ts-tile-label">Demo Mode</span>
+              </Link>
               <Link
                 to="/overview"
                 className="ts-nav-tile ts-nav-tile--primary ts-mobile-grid-item"

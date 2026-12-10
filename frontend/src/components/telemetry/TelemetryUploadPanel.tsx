@@ -1,10 +1,12 @@
-import { useRef, useState } from "react";
-import { ApiError, apiClient } from "../../api/client";
+import { useRef } from "react";
 import type { TelemetryUploadResponse } from "../../api/types";
+import { useTelemetryUpload } from "../../hooks/useTelemetryUpload";
 
 interface TelemetryUploadPanelProps {
   runId: string;
   channelId: string;
+  expectedInputFeatures?: number | null;
+  windowLength?: number | null;
   uploadedTelemetry: TelemetryUploadResponse | null;
   onUploaded: (data: TelemetryUploadResponse) => void;
   onClear: () => void;
@@ -13,16 +15,17 @@ interface TelemetryUploadPanelProps {
 export function TelemetryUploadPanel({
   runId,
   channelId,
+  expectedInputFeatures = null,
+  windowLength = null,
   uploadedTelemetry,
   onUploaded,
   onClear,
 }: TelemetryUploadPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [uploadState, setUploadState] = useState<
-    | { status: "idle"; error: null }
-    | { status: "uploading"; error: null }
-    | { status: "error"; error: string }
-  >({ status: "idle", error: null });
+  const { uploadState, uploadFile, clearUpload } = useTelemetryUpload(
+    onUploaded,
+    onClear
+  );
 
   const handleFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>
@@ -31,33 +34,10 @@ export function TelemetryUploadPanel({
     if (!file) {
       return;
     }
-
-    const lower = file.name.toLowerCase();
-    if (!lower.endsWith(".npy") && !lower.endsWith(".csv")) {
-      setUploadState({
-        status: "error",
-        error: `Unsupported file "${file.name}". Please select a .npy or .csv file.`,
-      });
-      return;
-    }
-
-    setUploadState({ status: "uploading", error: null });
-    try {
-      const parsed = await apiClient.uploadTelemetry(file, {
-        runId: runId || undefined,
-        channelId: channelId || undefined,
-      });
-      setUploadState({ status: "idle", error: null });
-      onUploaded(parsed);
-    } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.detail || err.message
-          : err instanceof Error
-            ? err.message
-            : "Failed to upload and validate telemetry file.";
-      setUploadState({ status: "error", error: message });
-    }
+    await uploadFile(file, {
+      runId: runId || undefined,
+      channelId: channelId || undefined,
+    });
   };
 
   return (
@@ -76,12 +56,20 @@ export function TelemetryUploadPanel({
             disabled={uploadState.status === "uploading"}
             onChange={(event) => void handleFileChange(event)}
           />
+          <p className="muted-note" style={{ marginTop: "6px" }}>
+            <strong>Requirements:</strong> <code className="mono">.csv</code> (numeric
+            columns, optional <code className="mono">timestamp</code> column) or{" "}
+            <code className="mono">.npy</code> (<code className="mono">allow_pickle=False</code>
+            , 2D finite numeric matrix), max <code className="mono">10 MiB</code>
+            {expectedInputFeatures !== null
+              ? `, ${expectedInputFeatures} features expected`
+              : ""}
+            {windowLength !== null ? `, ≥ ${windowLength} timesteps` : ""}.
+          </p>
           <p className="muted-note" style={{ marginTop: "4px" }}>
             Validated on the backend via <code className="mono">POST /telemetry/upload</code>{" "}
-            (<code className="mono">allow_pickle=False</code> for <code className="mono">.npy</code>,
-            finite numeric matrix required). Associated with the selected{" "}
-            <code className="mono">(run_id, channel_id)</code> artifact for session scoring only;
-            bundled datasets and artifacts remain unmodified.
+            for this session only. Uploaded files are <strong>not</strong> permanently
+            stored on the server, and bundled datasets/artifacts remain unmodified.
           </p>
         </div>
 
@@ -93,8 +81,7 @@ export function TelemetryUploadPanel({
               if (inputRef.current) {
                 inputRef.current.value = "";
               }
-              setUploadState({ status: "idle", error: null });
-              onClear();
+              clearUpload();
             }}
           >
             Clear Upload

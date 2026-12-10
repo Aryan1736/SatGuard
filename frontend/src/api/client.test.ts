@@ -865,4 +865,69 @@ describe("SatGuardApiClient.streamReplayChannel", () => {
       detail: "telemetry shorter than required window_length",
     } satisfies Partial<ApiError>);
   });
+
+  it("fetches and validates demo scenario payload from GET /demo/scenario", async () => {
+    const payload = {
+      available: true,
+      scenario_id: "smap-p1-e4",
+      title: "NASA SMAP Telemetry — Channel P-1",
+      description: "Held-out SMAP telemetry.",
+      provenance: "nasa_smap_benchmark",
+      provenance_label: "NASA SMAP Public Benchmark",
+      is_synthetic: false,
+      run_id: "e4_forecasting_cnn_smap52",
+      channel_id: "P-1",
+      model_type: "forecasting_cnn",
+      model_label: "Causal 1D CNN Forecaster (E4)",
+      spacecraft: "SMAP",
+      n_timesteps: 2,
+      n_features: 2,
+      telemetry: [
+        [0.1, 0.0],
+        [0.2, 1.0],
+      ],
+      ground_truth_available: true,
+      ground_truth_intervals: [
+        { start_idx: 0, end_idx: 1, anomaly_class: "contextual" },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+    const result = await client.getDemoScenario();
+
+    expect(result.available).toBe(true);
+    expect(result.run_id).toBe("e4_forecasting_cnn_smap52");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/demo/scenario",
+      expect.objectContaining({ method: "GET" })
+    );
+  });
+
+  it("rejects malformed GET /demo/scenario responses with invalid_response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ available: "yes" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    const client = new SatGuardApiClient({
+      baseUrl: "/api",
+      fetchImpl: fetchMock,
+    });
+
+    await expect(client.getDemoScenario()).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "invalid_response",
+    } satisfies Partial<ApiError>);
+  });
 });

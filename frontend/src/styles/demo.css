@@ -1,0 +1,361 @@
+/* SatGuard Demo Mode & First-Time Onboarding — DESIGN.md tokens */
+
+.demo-guide-collapsed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  background-color: var(--sg-surface);
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.demo-guide-collapsed-text {
+  font-size: 0.9rem;
+  color: var(--sg-text-secondary);
+}
+
+.demo-guide-card {
+  padding: 20px 24px;
+  margin-bottom: 24px;
+  background-color: var(--sg-surface);
+  border: 1px solid var(--sg-border-default);
+  border-radius: var(--radius-md);
+}
+
+.demo-guide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.demo-guide-title {
+  margin: 4px 0 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--sg-text-primary);
+}
+
+.demo-guide-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.demo-guide-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.demo-guide-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background-color: var(--sg-surface-elevated);
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--sg-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.demo-guide-tab:hover {
+  border-color: var(--sg-border-strong);
+  color: var(--sg-text-primary);
+}
+
+.demo-guide-tab--active {
+  border-color: var(--sg-primary);
+  background-color: var(--sg-anomaly-bg);
+  color: var(--sg-text-primary);
+}
+
+.demo-guide-body {
+  padding: 14px 16px;
+  background-color: var(--sg-canvas);
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: var(--radius-sm);
+  margin-bottom: 14px;
+}
+
+.demo-guide-step-title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--sg-text-primary);
+}
+
+.demo-guide-plain {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--sg-text-secondary);
+}
+
+.demo-guide-tech {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--sg-border-subtle);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--sg-text-muted);
+}
+
+.demo-guide-tech-label {
+  color: var(--sg-warning);
+}
+
+.demo-guide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Scenario & State Cards */
+.demo-scenario-card,
+.demo-state-card,
+.demo-summary-card {
+  padding: 24px;
+  margin-bottom: 24px;
+  background-color: var(--sg-surface);
+  border: 1px solid var(--sg-border-default);
+  border-radius: var(--radius-md);
+}
+
+.demo-state-card--error {
+  border-color: var(--sg-error);
+  background-color: var(--sg-error-bg);
+}
+
+.demo-state-card--warn {
+  border-color: var(--sg-warning);
+  background-color: var(--sg-warning-bg);
+}
+
+.demo-state-title,
+.demo-scenario-title,
+.demo-summary-title {
+  margin: 6px 0 10px;
+  font-size: 1.375rem;
+  font-weight: 500;
+  color: var(--sg-text-primary);
+}
+
+.demo-state-copy,
+.demo-scenario-desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--sg-text-secondary);
+}
+
+.demo-provenance-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.demo-provenance-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.demo-provenance-badge--nasa {
+  background-color: var(--sg-ground-truth-bg);
+  border: 1px solid var(--sg-ground-truth);
+  color: var(--sg-ground-truth);
+}
+
+.demo-provenance-badge--synthetic {
+  background-color: var(--sg-warning-bg);
+  border: 1px solid var(--sg-warning);
+  color: var(--sg-warning);
+}
+
+.demo-model-badge {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--sg-surface-elevated);
+  border: 1px solid var(--sg-border-default);
+  color: var(--sg-text-secondary);
+  font-size: 0.75rem;
+}
+
+.demo-scenario-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--sg-border-subtle);
+  border-bottom: 1px solid var(--sg-border-subtle);
+}
+
+.demo-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.demo-fact-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sg-text-muted);
+}
+
+.demo-fact-value {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--sg-text-secondary);
+}
+
+.demo-scenario-actions,
+.demo-state-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.demo-tech-details {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.demo-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.demo-tech-grid dt {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sg-text-muted);
+}
+
+.demo-tech-grid dd {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--sg-text-primary);
+}
+
+/* Failure Grid */
+.demo-failure-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.demo-failure-label {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sg-text-primary);
+}
+
+.demo-failure-copy {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--sg-text-secondary);
+}
+
+.demo-command-box {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background-color: var(--sg-canvas);
+  border: 1px solid var(--sg-border-default);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  color: var(--sg-text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Results Interpretation */
+.demo-results-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.demo-interpretation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.demo-interp-item h3 {
+  margin: 0 0 6px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--sg-text-primary);
+}
+
+.demo-interp-item p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--sg-text-secondary);
+}
+
+@media (max-width: 1023px) {
+  .demo-guide-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .demo-failure-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 639px) {
+  .demo-guide-tabs,
+  .demo-scenario-facts,
+  .demo-interpretation-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-scenario-card,
+  .demo-state-card,
+  .demo-summary-card,
+  .demo-guide-card {
+    padding: 16px;
+  }
+}

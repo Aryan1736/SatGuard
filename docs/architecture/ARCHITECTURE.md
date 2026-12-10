@@ -121,7 +121,7 @@ The API should validate malformed input, return clear errors, and log relevant i
 
 ### 3.8 Dashboard
 
-The React + Vite + TypeScript frontend (`frontend/`) is the primary presentation and exploration layer, not a separate source of model logic. It is a browser-based client over the FastAPI inference API (`GET /health`, `GET /runs`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`, `POST /telemetry/upload`, `POST /score`, `POST /investigate`, `POST /stream/replay`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. It should show:
+The React + Vite + TypeScript frontend (`frontend/`) is the primary presentation and exploration layer, not a separate source of model logic. It is a browser-based client over the FastAPI inference API (`GET /health`, `GET /demo/scenario`, `GET /runs`, `GET /runs/{run_id}`, `GET /runs/{run_id}/evaluation`, `GET /research/artifacts`, `GET /datasets/smap-msl/*`, `POST /telemetry/upload`, `POST /score`, `POST /investigate`, `POST /stream/replay`, with configurable `SATGUARD_CORS_ORIGINS`), keeping all preprocessing, scoring, and interval logic on the backend. In Docker Compose (`docker-compose.yml`), `frontend` is served by Nginx (`frontend/Dockerfile`, `frontend/nginx.conf`) on port `3000` and proxies `/api/*` to `http://api:8000/` on the Compose network. It should show:
 
 1. observed telemetry;
 2. detected anomaly intervals;

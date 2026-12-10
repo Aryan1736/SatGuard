@@ -24,12 +24,15 @@ export type InvestigationLoadState =
 interface IntervalInvestigationPanelProps {
   panelRef?: RefObject<HTMLElement | null>;
   state: InvestigationLoadState;
+  totalIntervals?: number;
+  channelGroundTruthIntervals?: GroundTruthIntervalSchema[];
   contextBeforeSteps: number;
   contextAfterSteps: number;
   topKChannels: number;
   includeGroundTruth: boolean;
   selectedFeatures?: number[];
   onToggleFeatureIndex?: (featureIndex: number) => void;
+  onSelectInterval?: (intervalIndex: number) => void;
   onChangeContextBefore: (value: number) => void;
   onChangeContextAfter: (value: number) => void;
   onChangeTopK: (value: number) => void;
@@ -58,7 +61,7 @@ function formatClassification(classification: string): string {
     case "true_positive_overlap":
       return "True Positive Overlap (Eval Ref)";
     case "false_positive_no_overlap":
-      return "False Positive / No GT Overlap (Eval Ref)";
+      return "No GT Overlap (Eval Ref)";
     case "unavailable":
       return "Ground Truth Unavailable";
     default:
@@ -69,12 +72,15 @@ function formatClassification(classification: string): string {
 export function IntervalInvestigationPanel({
   panelRef,
   state,
+  totalIntervals,
+  channelGroundTruthIntervals,
   contextBeforeSteps,
   contextAfterSteps,
   topKChannels,
   includeGroundTruth,
   selectedFeatures,
   onToggleFeatureIndex,
+  onSelectInterval,
   onChangeContextBefore,
   onChangeContextAfter,
   onChangeTopK,
@@ -119,7 +125,7 @@ export function IntervalInvestigationPanel({
     const ranked = report.channel_evidence.available
       ? report.channel_evidence.ranked_channels
       : [];
-    const candidateIndices =
+    const defaultTopIndices =
       ranked.length > 0
         ? ranked
             .slice(0, 3)
@@ -128,6 +134,16 @@ export function IntervalInvestigationPanel({
         : nFeatures > 0
           ? [0]
           : [];
+
+    const mergedSet = new Set<number>(defaultTopIndices);
+    if (selectedFeatures && selectedFeatures.length > 0) {
+      for (const idx of selectedFeatures) {
+        if (idx >= 0 && idx < nFeatures) {
+          mergedSet.add(idx);
+        }
+      }
+    }
+    const candidateIndices = Array.from(mergedSet).slice(0, 6);
 
     const seriesList: TelemetrySeriesItem[] = candidateIndices.map(
       (featIdx, paletteIdx) => {
@@ -143,16 +159,65 @@ export function IntervalInvestigationPanel({
       }
     );
 
+    const beforeStepsCount = Math.max(0, ctx.interval_start_idx - ctx.context_start_idx);
+    const afterStepsCount = Math.max(0, ctx.context_end_idx - ctx.interval_end_idx);
+
     return {
       localModelInterval,
       localGtIntervals,
       seriesList,
+      beforeStepsCount,
+      afterStepsCount,
     };
-  }, [report]);
+  }, [report, selectedFeatures]);
 
   if (state.status === "idle") {
     return null;
   }
+
+  const currentIdx = state.intervalIndex;
+  const canNavigate =
+    typeof totalIntervals === "number" &&
+    totalIntervals > 1 &&
+    Boolean(onSelectInterval);
+  const hasPrev = canNavigate && currentIdx > 0;
+  const hasNext =
+    canNavigate && totalIntervals !== undefined && currentIdx < totalIntervals - 1;
+
+  const renderNavHeaderActions = () => (
+    <div className="export-actions">
+      {canNavigate ? (
+        <div
+          className="inv-nav-group"
+          role="group"
+          aria-label="Interval navigation"
+        >
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={!hasPrev}
+            onClick={() => onSelectInterval?.(currentIdx - 1)}
+          >
+            Previous Interval
+          </button>
+          <span className="inv-nav-counter mono">
+            Interval {currentIdx + 1} of {totalIntervals}
+          </span>
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={!hasNext}
+            onClick={() => onSelectInterval?.(currentIdx + 1)}
+          >
+            Next Interval
+          </button>
+        </div>
+      ) : null}
+      <button type="button" className="btn btn--sm" onClick={onClose}>
+        Close
+      </button>
+    </div>
+  );
 
   if (state.status === "loading") {
     return (
@@ -165,14 +230,13 @@ export function IntervalInvestigationPanel({
       >
         <div className="card-header">
           <div>
+            <p className="wf-step-kicker">INTERVAL INVESTIGATION</p>
             <h2 className="card-title">
               Interval Investigation (Interval #{state.intervalIndex + 1})
             </h2>
             <p className="card-subtitle mono">POST /investigate</p>
           </div>
-          <button type="button" className="btn btn--sm" onClick={onClose}>
-            Close
-          </button>
+          {renderNavHeaderActions()}
         </div>
         <div className="alert">
           <div className="alert-title">Investigating interval...</div>
@@ -196,14 +260,13 @@ export function IntervalInvestigationPanel({
       >
         <div className="card-header">
           <div>
+            <p className="wf-step-kicker">INTERVAL INVESTIGATION</p>
             <h2 className="card-title">
               Interval Investigation (Interval #{state.intervalIndex + 1})
             </h2>
             <p className="card-subtitle mono">POST /investigate</p>
           </div>
-          <button type="button" className="btn btn--sm" onClick={onClose}>
-            Close
-          </button>
+          {renderNavHeaderActions()}
         </div>
         <div className="alert alert--error">
           <div className="alert-title">Investigation failed</div>
@@ -231,6 +294,11 @@ export function IntervalInvestigationPanel({
     0
   );
 
+  const thresholdRatio =
+    provenance.threshold > 0
+      ? interval.max_score / provenance.threshold
+      : null;
+
   return (
     <section
       ref={panelRef}
@@ -240,6 +308,9 @@ export function IntervalInvestigationPanel({
     >
       <div className="card-header">
         <div>
+          <p className="wf-step-kicker">
+            INTERVAL INVESTIGATION · #{currentIdx + 1}
+          </p>
           <h2 id="investigation-heading" className="card-title">
             Interval Investigation: [{interval.start_idx}, {interval.end_idx}] (
             {interval.duration_steps} steps)
@@ -247,12 +318,63 @@ export function IntervalInvestigationPanel({
           <p className="card-subtitle mono">
             {provenance.run_id} · {provenance.channel_id} ·{" "}
             {provenance.model_type}
+            {provenance.spacecraft ? ` · ${provenance.spacecraft}` : ""}
           </p>
         </div>
-        <button type="button" className="btn btn--sm" onClick={onClose}>
-          Close
-        </button>
+        {renderNavHeaderActions()}
       </div>
+
+      {/* A. Interval Overview */}
+      <section
+        className="ov-summary-grid"
+        aria-label="Interval overview and model provenance"
+        style={{ marginBottom: "16px" }}
+      >
+        <div className="ov-summary-cell">
+          <span className="ov-kv-label">Interval Boundaries</span>
+          <span className="ov-summary-value mono">
+            [{interval.start_idx}, {interval.end_idx}]
+          </span>
+          <span className="ov-summary-meta mono">
+            {interval.duration_steps} steps · {interval.n_anomalous_windows}{" "}
+            anomalous {interval.n_anomalous_windows === 1 ? "window" : "windows"}
+          </span>
+        </div>
+        <div className="ov-summary-cell">
+          <span className="ov-kv-label">Peak &amp; Mean Score</span>
+          <span className="ov-summary-value mono">
+            {formatScore(interval.max_score)}
+          </span>
+          <span className="ov-summary-meta mono">
+            Mean {formatScore(interval.mean_score)} · Thr{" "}
+            {provenance.threshold.toFixed(4)}
+            {thresholdRatio !== null ? ` (${thresholdRatio.toFixed(2)}×)` : ""}
+          </span>
+        </div>
+        <div className="ov-summary-cell">
+          <span className="ov-kv-label">Detection &amp; GT Status</span>
+          <span className="ov-summary-value mono">Detected Anomaly</span>
+          <span className="ov-summary-meta">
+            {gtOverlap.classification === "true_positive_overlap"
+              ? "Overlaps reference GT"
+              : gtOverlap.classification === "false_positive_no_overlap"
+                ? "No reference GT overlap"
+                : "Reference GT unavailable"}
+          </span>
+        </div>
+        <div className="ov-summary-cell">
+          <span className="ov-kv-label">Model &amp; Feature Scope</span>
+          <span className="ov-summary-value mono">
+            W={provenance.window_config.window_length}, S=
+            {provenance.window_config.stride} · {provenance.n_features}f
+          </span>
+          <span className="ov-summary-meta mono">
+            {provenance.feature_indices && provenance.feature_indices.length > 0
+              ? `Subset indices: [${provenance.feature_indices.join(", ")}] (feature_indices)`
+              : "All input features"}
+          </span>
+        </div>
+      </section>
 
       <div className="investigation-controls">
         <div className="field">
@@ -315,55 +437,20 @@ export function IntervalInvestigationPanel({
         </button>
       </div>
 
-      <section
-        className="ov-summary-grid"
-        aria-label="Model provenance"
-        style={{ marginTop: "14px", marginBottom: "16px" }}
-      >
-        <div className="ov-summary-cell">
-          <span className="ov-kv-label">Model &amp; Run Provenance</span>
-          <span className="ov-summary-value mono">{provenance.model_type}</span>
-          <span className="ov-summary-meta mono">
-            {provenance.run_id}
-            {provenance.spacecraft ? ` · ${provenance.spacecraft}` : ""}
-          </span>
-        </div>
-        <div className="ov-summary-cell">
-          <span className="ov-kv-label">Threshold</span>
-          <span className="ov-summary-value mono">
-            {provenance.threshold.toFixed(4)}
-          </span>
-          <span className="ov-summary-meta mono">
-            {provenance.threshold_method} · max {formatScore(interval.max_score)}
-          </span>
-        </div>
-        <div className="ov-summary-cell">
-          <span className="ov-kv-label">Feature Scope</span>
-          <span className="ov-summary-value mono">
-            {provenance.n_features} scored feature
-            {provenance.n_features === 1 ? "" : "s"}
-          </span>
-          <span className="ov-summary-meta mono">
-            {provenance.feature_indices && provenance.feature_indices.length > 0
-              ? `Subset indices: [${provenance.feature_indices.join(", ")}] (feature_indices)`
-              : "All input features"}
-          </span>
-        </div>
-        <div className="ov-summary-cell">
-          <span className="ov-kv-label">Window &amp; Grouping</span>
-          <span className="ov-summary-value mono">
-            W={provenance.window_config.window_length}, S=
-            {provenance.window_config.stride}
-          </span>
-          <span className="ov-summary-meta mono">
-            gap={provenance.interval_config.merge_gap_steps}, min=
-            {provenance.interval_config.min_interval_steps}
-          </span>
-        </div>
-      </section>
-
+      {/* B. Channel Evidence */}
       <div className="investigation-section">
-        <h3 className="card-title">Ranked Channel Evidence</h3>
+        <div className="card-header">
+          <div>
+            <h3 className="card-title">Ranked Channel Evidence</h3>
+            <p className="card-subtitle">
+              Per-feature model score contributions. Evidence reflects model
+              influence only, not confirmed physical root cause.
+            </p>
+          </div>
+          {evidence.evidence_type ? (
+            <span className="badge mono">{evidence.evidence_type}</span>
+          ) : null}
+        </div>
         <p className="muted-note" style={{ marginBottom: "10px" }}>
           {evidence.disclaimer}
         </p>
@@ -389,7 +476,7 @@ export function IntervalInvestigationPanel({
                   <th>Channel / Feature</th>
                   <th>Contribution Score</th>
                   <th>Relative Share</th>
-                  <th>Magnitude</th>
+                  <th>Relative Influence</th>
                   {onToggleFeatureIndex ? <th>Chart</th> : null}
                 </tr>
               </thead>
@@ -455,17 +542,22 @@ export function IntervalInvestigationPanel({
         )}
       </div>
 
+      {/* C. Context Window */}
       {contextChartData ? (
         <div className="investigation-section">
           <div className="card-header">
             <div>
               <h3 className="card-title">Bounded Telemetry Context Window</h3>
               <p className="card-subtitle mono">
-                Samples [{ctx.context_start_idx}, {ctx.context_end_idx}] around
-                detected interval [{ctx.interval_start_idx},{" "}
-                {ctx.interval_end_idx}]
+                Context [{ctx.context_start_idx}, {ctx.context_end_idx}] (
+                {contextChartData.beforeStepsCount} pre-interval ·{" "}
+                {interval.duration_steps} anomalous ·{" "}
+                {contextChartData.afterStepsCount} post-interval)
               </p>
             </div>
+            <span className="badge mono">
+              Anomalous [{ctx.interval_start_idx}, {ctx.interval_end_idx}]
+            </span>
           </div>
           <ScoreTimelineChart
             timestepScores={ctx.timestep_scores}
@@ -475,10 +567,13 @@ export function IntervalInvestigationPanel({
             groundTruthAvailable={gtOverlap.available}
             telemetrySeriesList={contextChartData.seriesList}
             normalizeTelemetry={true}
+            selectedIntervalIndex={0}
+            indexOffset={ctx.context_start_idx}
           />
         </div>
       ) : null}
 
+      {/* D. Ground Truth */}
       <div className="investigation-section">
         <div className="card-header">
           <div>
@@ -486,31 +581,46 @@ export function IntervalInvestigationPanel({
               Ground-Truth Overlap (Evaluation Reference Only)
             </h3>
             <p className="card-subtitle">
-              Post-hoc evaluation reference only — never available to the
-              detector during inference.
+              Reference labels are distinct from model detections and were never
+              visible to the detector during inference.
             </p>
           </div>
-          <span className="badge mono">
+          <span
+            className={`badge mono ${
+              gtOverlap.classification === "true_positive_overlap"
+                ? "badge--gt"
+                : gtOverlap.available
+                  ? "badge--warning"
+                  : ""
+            }`}
+          >
             {formatClassification(gtOverlap.classification)}
           </span>
         </div>
 
         {!gtOverlap.available ? (
-          <p className="muted-note">
-            {gtOverlap.unavailable_reason ??
-              "Ground-truth labels were not included or are unavailable for this channel."}
-          </p>
+          <div className="alert alert--warn">
+            <div className="alert-title">Ground truth unavailable</div>
+            <p className="alert-body">
+              {gtOverlap.unavailable_reason ??
+                "Ground-truth labels were not included or are unavailable for this channel. Missing labels do not mean normal telemetry."}
+            </p>
+          </div>
         ) : gtOverlap.matched_ground_truth.length === 0 ? (
           <p className="muted-note">
-            No ground-truth interval overlapped this detection (
+            No ground-truth interval overlapped this detected anomaly (
             <code className="mono">total_overlap_steps = 0</code>).
+            {channelGroundTruthIntervals &&
+            channelGroundTruthIntervals.length > 0
+              ? ` This channel has ${channelGroundTruthIntervals.length} reference ground-truth interval(s) elsewhere in the sequence.`
+              : ""}
           </p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>GT Range</th>
+                  <th>GT Range (Ref)</th>
                   <th>Overlap Range</th>
                   <th>Overlap Steps</th>
                   <th>IoU</th>

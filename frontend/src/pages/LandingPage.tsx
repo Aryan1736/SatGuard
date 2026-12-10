@@ -1,8 +1,5 @@
 import { Link } from "react-router-dom";
-import { LandingNavbar } from "../components/landing/LandingNavbar";
-import { SiteFooter } from "../components/landing/SiteFooter";
 import { SpacecraftHero } from "../components/landing/SpacecraftHero";
-import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import "../styles/landing.css";
 
 const WORKFLOW_STEPS = [
@@ -78,13 +75,8 @@ const PIPELINE_CELLS = [
 
 export function LandingPage() {
   return (
-    <div className="ts-landing-root">
-      <StarfieldCanvas />
-      <div className="ts-landing-content">
-        <LandingNavbar />
-
-        <main>
-          {/* Asymmetric Editorial Hero */}
+    <>
+      {/* Asymmetric Editorial Hero */}
           <section className="ts-hero" aria-labelledby="hero-heading">
             <div className="ts-container ts-hero-grid">
               <div className="ts-hero-copy">
@@ -93,20 +85,34 @@ export function LandingPage() {
                   Detecting unusual behavior in spacecraft telemetry
                 </h1>
                 <p className="ts-hero-subtitle">
-                  SatGuard learns normal temporal patterns across multi-channel
-                  spacecraft sensors, scores held-out sequences against
-                  validation-selected thresholds, and highlights contributing
-                  channels without claiming operational flight readiness.
+                  SatGuard analyzes spacecraft telemetry—time-ordered sensor and
+                  command readings—to flag unusual temporal behavior against
+                  validation-selected thresholds. Try Demo Mode to run a real
+                  preconfigured analysis immediately without training models or
+                  downloading datasets. Anomaly scores highlight unusual
+                  patterns, not confirmed spacecraft failures.
                 </p>
 
                 <div className="ts-hero-actions">
                   <Link
-                    to="/overview"
+                    to="/demo"
                     className="ts-split-btn ts-split-btn--accent"
+                  >
+                    <span className="ts-split-label">Try Demo</span>
+                    <span
+                      className="ts-split-arrow ts-split-arrow--dark"
+                      aria-hidden="true"
+                    >
+                      →
+                    </span>
+                  </Link>
+                  <Link
+                    to="/overview"
+                    className="ts-split-btn ts-split-btn--light"
                   >
                     <span className="ts-split-label">Enter Mission Control</span>
                     <span
-                      className="ts-split-arrow ts-split-arrow--dark"
+                      className="ts-split-arrow ts-split-arrow--accent"
                       aria-hidden="true"
                     >
                       →
@@ -280,10 +286,6 @@ export function LandingPage() {
               </div>
             </div>
           </section>
-        </main>
-
-        <SiteFooter />
-      </div>
-    </div>
+    </>
   );
 }

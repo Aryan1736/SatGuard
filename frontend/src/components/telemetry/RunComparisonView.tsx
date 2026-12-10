@@ -4,6 +4,10 @@ import type {
   DatasetGroundTruthResponse,
   ScoreResponse,
 } from "../../api/types";
+import {
+  computeChannelGroundTruthBreakdown,
+  computeScoreSummaryStats,
+} from "../../utils/intervalOverlap";
 import { IntervalsTableCard } from "./IntervalsTableCard";
 import {
   ScoreTimelineChart,
@@ -25,6 +29,17 @@ interface RunComparisonViewProps {
   telemetrySeriesList: TelemetrySeriesItem[];
   normalizeTelemetry: boolean;
   featureNames?: string[] | null;
+}
+
+function formatScore(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "—";
+  }
+  const abs = Math.abs(value);
+  if (abs >= 1e5 || (value !== 0 && abs < 1e-3)) {
+    return value.toExponential(2);
+  }
+  return value.toFixed(4);
 }
 
 function RunPanelStatus({
@@ -72,6 +87,10 @@ export function RunComparisonView({
   normalizeTelemetry,
   featureNames = null,
 }: RunComparisonViewProps) {
+  const gtAvailable =
+    groundTruthState.status === "ready" && groundTruthState.data.available;
+  const gtIntervals = gtAvailable ? groundTruthState.data.intervals : [];
+
   const alignment = useMemo(() => {
     if (runAState.status !== "ready" || runBState.status !== "ready") {
       return null;
@@ -100,6 +119,22 @@ export function RunComparisonView({
     const agreementPct =
       a.n_timesteps > 0 ? (agreed / a.n_timesteps) * 100 : 100;
 
+    const statsA = computeScoreSummaryStats(
+      a.timestep_scores,
+      a.timestep_predictions
+    );
+    const statsB = computeScoreSummaryStats(
+      b.timestep_scores,
+      b.timestep_predictions
+    );
+
+    const gtA = gtAvailable
+      ? computeChannelGroundTruthBreakdown(a.intervals, gtIntervals)
+      : null;
+    const gtB = gtAvailable
+      ? computeChannelGroundTruthBreakdown(b.intervals, gtIntervals)
+      : null;
+
     return {
       compatible: true as const,
       nTimesteps: a.n_timesteps,
@@ -107,17 +142,15 @@ export function RunComparisonView({
       bothAnomalous,
       onlyA,
       onlyB,
+      statsA,
+      statsB,
+      gtA,
+      gtB,
+      intervalDelta: a.intervals.length - b.intervals.length,
     };
-  }, [runAState, runBState]);
+  }, [runAState, runBState, gtAvailable, gtIntervals]);
 
-  const gtAvailable =
-    groundTruthState.status === "ready" && groundTruthState.data.available;
-  const gtIntervals = gtAvailable ? groundTruthState.data.intervals : [];
-
-  if (
-    runAState.status === "idle" &&
-    runBState.status === "idle"
-  ) {
+  if (runAState.status === "idle" && runBState.status === "idle") {
     return null;
   }
 
@@ -130,42 +163,132 @@ export function RunComparisonView({
         </div>
       ) : null}
 
-      {alignment && alignment.compatible ? (
-        <section
-          className="ov-summary-grid"
-          aria-label="Aligned run comparison summary"
-        >
-          <div className="ov-summary-cell">
-            <span className="ov-kv-label">Run A Intervals</span>
-            <span className="ov-summary-value mono">
-              {runAState.data?.intervals.length ?? 0}
-            </span>
-            <span className="ov-summary-meta mono">{runAId}</span>
+      {alignment && alignment.compatible && runAState.data && runBState.data ? (
+        <section className="card" aria-label="Aligned run comparison summary">
+          <div className="card-header">
+            <div>
+              <p className="wf-step-kicker">MODEL COMPARISON SUMMARY</p>
+              <h2 className="card-title">
+                {runAState.data.run_id} vs. {runBState.data.run_id}
+              </h2>
+              <p className="card-subtitle">
+                Side-by-side comparison on{" "}
+                <code className="mono">{runAState.data.channel_id}</code> (
+                {alignment.nTimesteps.toLocaleString()} timesteps). Model
+                agreement does not establish correctness or confirm a fault.
+              </p>
+            </div>
           </div>
-          <div className="ov-summary-cell">
-            <span className="ov-kv-label">Run B Intervals</span>
-            <span className="ov-summary-value mono">
-              {runBState.data?.intervals.length ?? 0}
-            </span>
-            <span className="ov-summary-meta mono">{runBId}</span>
-          </div>
-          <div className="ov-summary-cell">
-            <span className="ov-kv-label">Timestep Agreement</span>
-            <span className="ov-summary-value mono">
-              {alignment.agreementPct.toFixed(1)}%
-            </span>
-            <span className="ov-summary-meta mono">
-              Aligned over {alignment.nTimesteps} steps
-            </span>
-          </div>
-          <div className="ov-summary-cell">
-            <span className="ov-kv-label">Anomalous Overlap</span>
-            <span className="ov-summary-value mono">
-              {alignment.bothAnomalous} steps
-            </span>
-            <span className="ov-summary-meta mono">
-              A-only: {alignment.onlyA} · B-only: {alignment.onlyB}
-            </span>
+
+          <section
+            className="ov-summary-grid"
+            aria-label="Comparison agreement metrics"
+          >
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Run A Intervals</span>
+              <span className="ov-summary-value mono">
+                {runAState.data.intervals.length}
+              </span>
+              <span className="ov-summary-meta mono">
+                {runAId} ({runAState.data.model_type})
+              </span>
+            </div>
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Run B Intervals</span>
+              <span className="ov-summary-value mono">
+                {runBState.data.intervals.length}
+              </span>
+              <span className="ov-summary-meta mono">
+                {runBId} ({runBState.data.model_type})
+              </span>
+            </div>
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Timestep Agreement</span>
+              <span className="ov-summary-value mono">
+                {alignment.agreementPct.toFixed(1)}%
+              </span>
+              <span className="ov-summary-meta mono">
+                Aligned over {alignment.nTimesteps} steps (Δ intervals:{" "}
+                {alignment.intervalDelta > 0
+                  ? `+${alignment.intervalDelta}`
+                  : alignment.intervalDelta}
+                )
+              </span>
+            </div>
+            <div className="ov-summary-cell">
+              <span className="ov-kv-label">Anomalous Overlap</span>
+              <span className="ov-summary-value mono">
+                {alignment.bothAnomalous} steps
+              </span>
+              <span className="ov-summary-meta mono">
+                A-only: {alignment.onlyA} · B-only: {alignment.onlyB}
+              </span>
+            </div>
+          </section>
+
+          <div className="table-wrap" style={{ marginTop: "14px" }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>Run A ({runAState.data.run_id})</th>
+                  <th>Run B ({runBState.data.run_id})</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Model Type</td>
+                  <td className="mono">{runAState.data.model_type}</td>
+                  <td className="mono">{runBState.data.model_type}</td>
+                </tr>
+                <tr>
+                  <td>Threshold (Method)</td>
+                  <td className="mono">
+                    {runAState.data.threshold.toFixed(4)} (
+                    {runAState.data.threshold_method})
+                  </td>
+                  <td className="mono">
+                    {runBState.data.threshold.toFixed(4)} (
+                    {runBState.data.threshold_method})
+                  </td>
+                </tr>
+                <tr>
+                  <td>Peak / Mean Score</td>
+                  <td className="mono">
+                    {formatScore(alignment.statsA.peakScore)} /{" "}
+                    {formatScore(alignment.statsA.meanScore)}
+                  </td>
+                  <td className="mono">
+                    {formatScore(alignment.statsB.peakScore)} /{" "}
+                    {formatScore(alignment.statsB.meanScore)}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Anomalous Steps</td>
+                  <td className="mono">
+                    {alignment.statsA.anomalousSteps} (
+                    {alignment.statsA.anomalousPct.toFixed(1)}%)
+                  </td>
+                  <td className="mono">
+                    {alignment.statsB.anomalousSteps} (
+                    {alignment.statsB.anomalousPct.toFixed(1)}%)
+                  </td>
+                </tr>
+                <tr>
+                  <td>Ground-Truth Reference</td>
+                  <td className="mono">
+                    {alignment.gtA
+                      ? `${alignment.gtA.matchedDetectedCount} overlap · ${alignment.gtA.unmatchedDetectedCount} no overlap · ${alignment.gtA.missedGroundTruthIntervals.length} missed`
+                      : "Unavailable"}
+                  </td>
+                  <td className="mono">
+                    {alignment.gtB
+                      ? `${alignment.gtB.matchedDetectedCount} overlap · ${alignment.gtB.unmatchedDetectedCount} no overlap · ${alignment.gtB.missedGroundTruthIntervals.length} missed`
+                      : "Unavailable"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </section>
       ) : null}
@@ -203,6 +326,8 @@ export function RunComparisonView({
                 title={`Run A Intervals (${runAState.data.intervals.length})`}
                 headingId="run-a-intervals-heading"
                 featureNames={featureNames}
+                groundTruthIntervals={gtIntervals}
+                groundTruthAvailable={gtAvailable}
               />
             </>
           ) : null}
@@ -240,6 +365,8 @@ export function RunComparisonView({
                 title={`Run B Intervals (${runBState.data.intervals.length})`}
                 headingId="run-b-intervals-heading"
                 featureNames={featureNames}
+                groundTruthIntervals={gtIntervals}
+                groundTruthAvailable={gtAvailable}
               />
             </>
           ) : null}

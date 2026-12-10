@@ -1,22 +1,25 @@
-import { Link } from "react-router-dom";
+import { LinkButton, PageHeader, Panel } from "../components/ui";
 
 export function NotFoundPage() {
   return (
     <>
-      <header className="page-header">
-        <h1 className="page-title">Page Not Found</h1>
-        <p className="page-description">
-          The requested route does not exist in this SatGuard workspace.
-        </p>
-      </header>
+      <PageHeader
+        kicker="404 · ROUTE NOT FOUND"
+        title="Page Not Found"
+        description="The requested route does not exist in this SatGuard workspace."
+      />
 
-      <section className="card">
-        <div>
-          <Link to="/" className="btn">
-            Return to Overview
-          </Link>
+      <Panel
+        title="Navigation Recovery"
+        subtitle="Return to an active workspace route or the landing overview."
+      >
+        <div className="ov-quick-actions">
+          <LinkButton to="/overview" variant="primary">
+            Return to Mission Overview
+          </LinkButton>
+          <LinkButton to="/">Return to Home</LinkButton>
         </div>
-      </section>
+      </Panel>
     </>
   );
 }

@@ -2,9 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, apiClient } from "../api/client";
 import type { RunMetadataResponse } from "../api/types";
-import { LandingNavbar } from "../components/landing/LandingNavbar";
-import { SiteFooter } from "../components/landing/SiteFooter";
-import { StarfieldCanvas } from "../components/landing/StarfieldCanvas";
 import { EvaluationSummaryCard } from "../components/runs/EvaluationSummaryCard";
 import { RunFilterControls } from "../components/runs/RunFilterControls";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
@@ -136,13 +133,7 @@ export function RunsPage({ health }: RunsPageProps) {
   }, [runState, channelFilter]);
 
   return (
-    <div className="ts-landing-root">
-      <StarfieldCanvas />
-      <div className="ts-landing-content">
-        <LandingNavbar mode="workspace" />
-
-        <main className="ts-overview-main">
-          <div className="ts-container">
+    <>
             <header className="ov-page-header">
               <div className="ov-page-header-row">
                 <div>
@@ -452,11 +443,6 @@ export function RunsPage({ health }: RunsPageProps) {
           </>
         ) : null}
             </div>
-          </div>
-        </main>
-
-        <SiteFooter />
-      </div>
-    </div>
+    </>
   );
 }

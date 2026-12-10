@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import csv
 import json
 import logging
 import os
@@ -17,15 +18,23 @@ import numpy as np
 
 from satguard import __version__
 from satguard.api.schemas import (
+    AblationVariantSchema,
     DatasetChannelSummarySchema,
     DatasetChannelsResponse,
     DatasetGroundTruthResponse,
     DatasetTelemetryResponse,
+    DemoScenarioResponse,
     GroundTruthIntervalSchema,
     HealthResponse,
     InvestigateRequest,
     InvestigateResponse,
     InvestigationConfigSchema,
+    LeaderboardEntrySchema,
+    LeaderboardSectionSchema,
+    MultichannelAblationSectionSchema,
+    ResearchArtifactsResponse,
+    RunChannelEvaluationResponse,
+    RunChannelEvaluationSchema,
     RunDatasetMetadataSchema,
     RunMetadataResponse,
     RunsListResponse,
@@ -34,6 +43,8 @@ from satguard.api.schemas import (
     StreamReplayRequest,
     StreamReplayResponse,
     TelemetryUploadResponse,
+    ThresholdSensitivityEntrySchema,
+    ThresholdSensitivitySectionSchema,
     WindowConfigSchema,
 )
 from satguard.data.ingest import DataIngestionError, load_label_records
@@ -52,6 +63,12 @@ from satguard.inference import (
     load_channel_artifacts,
     score_channel_from_run,
 )
+from satguard.inference.artifacts import (
+    _parse_feature_indices,
+    _resolve_expected_input_n_features,
+    select_model_features,
+)
+from satguard.training.experiment import generate_synthetic_channels
 
 logger = logging.getLogger("satguard.api")
 
@@ -288,6 +305,36 @@ def _read_run_metadata(runs_root: Path, run_id: str) -> RunMetadataResponse:
     unique_counts = set(channel_feature_counts.values())
     n_features = next(iter(unique_counts)) if len(unique_counts) == 1 else None
 
+    feature_indices_list: list[int] | None = None
+    expected_input_n_features: int | None = None
+    if n_features is not None:
+        try:
+            parsed_indices = _parse_feature_indices(
+                payload,
+                expected_n_features=n_features,
+                channel_id=channel_ids[0],
+            )
+            if parsed_indices is not None:
+                feature_indices_list = list(parsed_indices)
+                first_channel_rec = next(
+                    (
+                        rec
+                        for rec in channels
+                        if isinstance(rec, dict) and str(rec.get("channel_id")) == channel_ids[0]
+                    ),
+                    {},
+                )
+                expected_input_n_features = _resolve_expected_input_n_features(
+                    payload,
+                    channel_record=first_channel_rec if isinstance(first_channel_rec, dict) else {},
+                    feature_indices=parsed_indices,
+                )
+        except ArtifactValidationError:
+            feature_indices_list = None
+            expected_input_n_features = None
+    if expected_input_n_features is None and n_features is not None and feature_indices_list is None:
+        expected_input_n_features = n_features
+
     threshold_cfg = config.get("threshold")
     agg_metrics = payload.get("aggregate_metrics")
 
@@ -308,6 +355,8 @@ def _read_run_metadata(runs_root: Path, run_id: str) -> RunMetadataResponse:
         channel_ids=channel_ids,
         n_features=n_features,
         channel_feature_counts=channel_feature_counts,
+        feature_indices=feature_indices_list,
+        expected_input_n_features=expected_input_n_features,
         window_config=window_config,
         threshold_config=threshold_cfg if isinstance(threshold_cfg, dict) else None,
         evaluation_summary=agg_metrics if isinstance(agg_metrics, dict) else None,
@@ -385,6 +434,485 @@ def _has_ground_truth_in_manifest(entry: dict[str, Any]) -> bool:
     return True
 
 
+_DEMO_NASA_CANDIDATES: tuple[tuple[str, str, str], ...] = (
+    ("e4_forecasting_cnn_smap52", "P-1", "Causal 1D CNN Forecaster (E4)"),
+    ("e1_robust_zscore_smap52", "P-1", "Robust Z-Score Baseline (E1)"),
+    ("e3_reconstruction_autoencoder_smap52", "P-1", "Reconstruction Autoencoder (E3)"),
+)
+
+
+def _resolve_demo_scenario(
+    runs_root: Path,
+    data_root: Path,
+) -> DemoScenarioResponse:
+    """Resolve a self-contained, artifact-backed demo scenario without fabricating results."""
+    if runs_root.is_dir() and data_root.is_dir():
+        for run_id, channel_id, model_label in _DEMO_NASA_CANDIDATES:
+            try:
+                run_dir = _resolve_artifact_paths(runs_root, run_id, channel_id)
+                load_channel_artifacts(run_dir, channel_id)
+                meta = _read_run_metadata(runs_root, run_id)
+                test_path = _resolve_safe_dataset_file(data_root, "test", f"{channel_id}.npy")
+                if not test_path.is_file():
+                    continue
+                raw_arr = np.load(test_path, allow_pickle=False)
+                arr = _validate_2d_finite(raw_arr, name=f"{channel_id}.test")
+            except (HTTPException, FileNotFoundError, ArtifactValidationError, OSError, ValueError, TypeError):
+                continue
+
+            gt_intervals: list[GroundTruthIntervalSchema] = []
+            gt_available = False
+            labels_path = data_root / "labeled_anomalies.csv"
+            if labels_path.is_file():
+                try:
+                    records = load_label_records(labels_path)
+                    matches = [
+                        rec
+                        for rec in records
+                        if rec.channel_id == channel_id and rec.spacecraft == "SMAP"
+                    ]
+                    if len(matches) == 1 and matches[0].num_values == int(arr.shape[0]):
+                        rec = matches[0]
+                        gt_available = True
+                        gt_intervals = [
+                            GroundTruthIntervalSchema(
+                                start_idx=start,
+                                end_idx=end,
+                                anomaly_class=(
+                                    rec.anomaly_classes[idx]
+                                    if idx < len(rec.anomaly_classes)
+                                    else None
+                                ),
+                            )
+                            for idx, (start, end) in enumerate(rec.anomaly_sequences)
+                        ]
+                except (DataIngestionError, OSError, ValueError):
+                    gt_available = False
+                    gt_intervals = []
+
+            return DemoScenarioResponse(
+                available=True,
+                scenario_id=f"smap-{channel_id.lower()}-{run_id}",
+                title=f"NASA SMAP Telemetry — Channel {channel_id}",
+                description=(
+                    "Held-out spacecraft telemetry from NASA's Soil Moisture Active Passive (SMAP) "
+                    f"mission (channel {channel_id}), scored with a pre-trained {model_label} "
+                    "using its validation-selected threshold."
+                ),
+                provenance="nasa_smap_benchmark",
+                provenance_label="NASA SMAP Public Benchmark (Held-Out Test Split)",
+                is_synthetic=False,
+                run_id=run_id,
+                channel_id=channel_id,
+                model_type=meta.model_type,
+                model_label=model_label,
+                spacecraft="SMAP",
+                n_timesteps=int(arr.shape[0]),
+                n_features=int(arr.shape[1]),
+                feature_note=(
+                    "Feature 0 is continuous spacecraft telemetry; features 1–24 are binary "
+                    "command/status flags."
+                ),
+                telemetry=arr.tolist(),
+                ground_truth_available=gt_available,
+                ground_truth_intervals=gt_intervals,
+            )
+
+    # Fallback: check for deterministic synthetic_demo artifacts under runs_root
+    if runs_root.is_dir():
+        try:
+            syn_run_dir = _resolve_artifact_paths(runs_root, "synthetic_demo", "SYN-1")
+            load_channel_artifacts(syn_run_dir, "SYN-1")
+            syn_meta = _read_run_metadata(runs_root, "synthetic_demo")
+            syn_channels = generate_synthetic_channels(seed=42)
+            syn1 = next((ch for ch in syn_channels if ch.channel_id == "SYN-1"), None)
+            if syn1 is not None:
+                return DemoScenarioResponse(
+                    available=True,
+                    scenario_id="synthetic-demo-syn1",
+                    title="Simulated Spacecraft Telemetry — Channel SYN-1",
+                    description=(
+                        "Deterministic 3-channel synthetic telemetry with injected test anomalies, "
+                        "scored with the Robust Z-Score Baseline (E1) artifact."
+                    ),
+                    provenance="synthetic_demo",
+                    provenance_label="Synthetic / Simulated Demo Data (Not NASA Benchmark)",
+                    is_synthetic=True,
+                    run_id="synthetic_demo",
+                    channel_id="SYN-1",
+                    model_type=syn_meta.model_type,
+                    model_label="Robust Z-Score Baseline (E1)",
+                    spacecraft="SYNTHETIC",
+                    n_timesteps=int(syn1.test.shape[0]),
+                    n_features=int(syn1.test.shape[1]),
+                    feature_note=(
+                        "3-channel deterministic synthetic telemetry (seed=42) generated for "
+                        "CPU demonstration when NASA SMAP/MSL files are not mounted."
+                    ),
+                    telemetry=syn1.test.tolist(),
+                    ground_truth_available=True,
+                    ground_truth_intervals=[
+                        GroundTruthIntervalSchema(
+                            start_idx=start,
+                            end_idx=end,
+                            anomaly_class="synthetic",
+                        )
+                        for start, end in syn1.anomaly_intervals
+                    ],
+                )
+        except (HTTPException, FileNotFoundError, ArtifactValidationError, OSError, ValueError, TypeError):
+            pass
+
+    return DemoScenarioResponse(
+        available=False,
+        unavailable_reason=(
+            "No compatible model artifacts or demo telemetry were found on the backend."
+        ),
+        recovery_hint=(
+            "Generate the deterministic synthetic demo run with: "
+            "python -m satguard.training.experiment --config configs/phase1_baseline.yaml "
+            "--synthetic --output-dir artifacts/runs/synthetic_demo"
+        ),
+    )
+
+
+def _opt_float(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        parsed = float(value)
+        return parsed if np.isfinite(parsed) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _opt_int(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _read_research_artifacts(runs_root: Path) -> ResearchArtifactsResponse:
+    """Read recorded leaderboard, threshold-sensitivity, and ablation artifacts without model loading."""
+    root_resolved = runs_root.resolve()
+
+    # 1. Leaderboard
+    leaderboard = LeaderboardSectionSchema(
+        available=False,
+        unavailable_reason=(
+            "No leaderboard artifact found at artifacts/runs/leaderboard/leaderboard.json. "
+            "Generate it with: python -m satguard.evaluation.leaderboard"
+        ),
+    )
+    lb_path = (root_resolved / "leaderboard" / "leaderboard.json").resolve()
+    if lb_path.is_relative_to(root_resolved) and lb_path.is_file():
+        try:
+            lb_payload = json.loads(lb_path.read_text(encoding="utf-8"))
+            raw_entries = lb_payload.get("entries")
+            if isinstance(lb_payload, dict) and isinstance(raw_entries, list):
+                entries: list[LeaderboardEntrySchema] = []
+                for item in raw_entries:
+                    if not isinstance(item, dict):
+                        continue
+                    entries.append(
+                        LeaderboardEntrySchema(
+                            name=str(item.get("name", "")),
+                            benchmark=str(item.get("benchmark", "")),
+                            subset=str(item["subset"]) if item.get("subset") is not None else None,
+                            dataset_name=(
+                                str(item["dataset_name"])
+                                if item.get("dataset_name") is not None
+                                else None
+                            ),
+                            model_type=str(item.get("model_type", "")),
+                            run_dir=str(item["run_dir"]) if item.get("run_dir") is not None else None,
+                            notes=str(item["notes"]) if item.get("notes") is not None else None,
+                            n_channels=int(item.get("n_channels", 0)),
+                            excluded_channels=(
+                                [str(c) for c in item["excluded_channels"]]
+                                if isinstance(item.get("excluded_channels"), list)
+                                else None
+                            ),
+                            total_timesteps=_opt_int(item.get("total_timesteps")),
+                            total_events=_opt_int(item.get("total_events")),
+                            detected_events=_opt_int(item.get("detected_events")),
+                            val_fraction=_opt_float(item.get("val_fraction")),
+                            window_length=_opt_int(item.get("window_length")),
+                            stride=_opt_int(item.get("stride")),
+                            label_rule=(
+                                str(item["label_rule"])
+                                if item.get("label_rule") is not None
+                                else None
+                            ),
+                            threshold_method=(
+                                str(item["threshold_method"])
+                                if item.get("threshold_method") is not None
+                                else None
+                            ),
+                            threshold_rule=(
+                                str(item["threshold_rule"])
+                                if item.get("threshold_rule") is not None
+                                else None
+                            ),
+                            time_agg=(
+                                str(item["time_agg"]) if item.get("time_agg") is not None else None
+                            ),
+                            channel_agg=(
+                                str(item["channel_agg"])
+                                if item.get("channel_agg") is not None
+                                else None
+                            ),
+                            seed=_opt_int(item.get("seed")),
+                            micro_precision=_opt_float(item.get("micro_precision")),
+                            micro_recall=_opt_float(item.get("micro_recall")),
+                            micro_f1=_opt_float(item.get("micro_f1")),
+                            micro_far=_opt_float(item.get("micro_far")),
+                            micro_fa_per_1k_steps=_opt_float(item.get("micro_fa_per_1k_steps")),
+                            micro_event_recall=_opt_float(item.get("micro_event_recall")),
+                            micro_event_precision=_opt_float(item.get("micro_event_precision")),
+                            micro_fa_events_per_1k_steps=_opt_float(
+                                item.get("micro_fa_events_per_1k_steps")
+                            ),
+                            micro_mean_detection_delay=_opt_float(
+                                item.get("micro_mean_detection_delay")
+                            ),
+                            macro_precision=_opt_float(item.get("macro_precision")),
+                            macro_recall=_opt_float(item.get("macro_recall")),
+                            macro_f1=_opt_float(item.get("macro_f1")),
+                            macro_far=_opt_float(item.get("macro_far")),
+                            macro_event_recall=_opt_float(item.get("macro_event_recall")),
+                            zero_detection_channels=_opt_int(item.get("zero_detection_channels")),
+                            high_far_channels=_opt_int(item.get("high_far_channels")),
+                            protocol_compatible=(
+                                bool(item["protocol_compatible"])
+                                if item.get("protocol_compatible") is not None
+                                else None
+                            ),
+                            protocol_mismatches=[
+                                str(m) for m in (item.get("protocol_mismatches") or [])
+                            ],
+                            protocol_warnings=[
+                                str(w) for w in (item.get("protocol_warnings") or [])
+                            ],
+                            rank=_opt_int(item.get("rank")),
+                        )
+                    )
+                leaderboard = LeaderboardSectionSchema(
+                    available=len(entries) > 0,
+                    source_artifact="artifacts/runs/leaderboard/leaderboard.json",
+                    sort_by=(
+                        str(lb_payload["sort_by"])
+                        if lb_payload.get("sort_by") is not None
+                        else None
+                    ),
+                    strict_protocol=(
+                        bool(lb_payload["strict_protocol"])
+                        if lb_payload.get("strict_protocol") is not None
+                        else None
+                    ),
+                    protocol_compatibility=(
+                        lb_payload.get("protocol_compatibility")
+                        if isinstance(lb_payload.get("protocol_compatibility"), dict)
+                        else None
+                    ),
+                    entries=entries,
+                    unavailable_reason=None if entries else "Leaderboard artifact contains 0 entries.",
+                )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            logger.warning("Failed to parse leaderboard artifact: %s", exc)
+
+    # 2. Threshold Sensitivity
+    threshold_sensitivity = ThresholdSensitivitySectionSchema(
+        available=False,
+        unavailable_reason=(
+            "No threshold-sensitivity artifact found at "
+            "artifacts/runs/threshold_sensitivity/sensitivity_aggregate.csv. "
+            "Generate it with: python -m satguard.training.sensitivity --config configs/threshold_sensitivity.yaml"
+        ),
+    )
+    sens_path = (root_resolved / "threshold_sensitivity" / "sensitivity_aggregate.csv").resolve()
+    if sens_path.is_relative_to(root_resolved) and sens_path.is_file():
+        try:
+            with sens_path.open("r", encoding="utf-8", newline="") as handle:
+                reader = csv.DictReader(handle)
+                sens_entries: list[ThresholdSensitivityEntrySchema] = []
+                for row in reader:
+                    sens_entries.append(
+                        ThresholdSensitivityEntrySchema(
+                            run_name=str(row.get("run_name", "")),
+                            threshold_label=str(row.get("threshold_label", "")),
+                            threshold_method=str(row.get("threshold_method", "")),
+                            quantile=_opt_float(row.get("quantile")),
+                            std_multiplier=_opt_float(row.get("std_multiplier")),
+                            n_channels=int(row.get("n_channels") or 0),
+                            total_timesteps=_opt_int(row.get("total_timesteps")),
+                            micro_precision=_opt_float(row.get("micro_precision")),
+                            micro_recall=_opt_float(row.get("micro_recall")),
+                            micro_f1=_opt_float(row.get("micro_f1")),
+                            micro_far=_opt_float(row.get("micro_far")),
+                            micro_fa_per_1k_steps=_opt_float(row.get("micro_fa_per_1k_steps")),
+                            micro_event_recall=_opt_float(row.get("micro_event_recall")),
+                            detected_events=_opt_int(row.get("detected_events")),
+                            total_events=_opt_int(row.get("total_events")),
+                            micro_event_precision=_opt_float(row.get("micro_event_precision")),
+                            micro_fa_events_per_1k_steps=_opt_float(
+                                row.get("micro_fa_events_per_1k_steps")
+                            ),
+                            mean_detection_delay=_opt_float(row.get("mean_detection_delay")),
+                            median_detection_delay=_opt_float(row.get("median_detection_delay")),
+                            macro_precision=_opt_float(row.get("macro_precision")),
+                            macro_recall=_opt_float(row.get("macro_recall")),
+                            macro_f1=_opt_float(row.get("macro_f1")),
+                            macro_far=_opt_float(row.get("macro_far")),
+                            macro_event_recall=_opt_float(row.get("macro_event_recall")),
+                            zero_detection_channel_count=_opt_int(
+                                row.get("zero_detection_channel_count")
+                            ),
+                            high_far_channel_count=_opt_int(row.get("high_far_channel_count")),
+                        )
+                    )
+            if sens_entries:
+                threshold_sensitivity = ThresholdSensitivitySectionSchema(
+                    available=True,
+                    source_artifact="artifacts/runs/threshold_sensitivity/sensitivity_aggregate.csv",
+                    entries=sens_entries,
+                )
+        except (OSError, UnicodeDecodeError, csv.Error, TypeError, ValueError) as exc:
+            logger.warning("Failed to parse threshold sensitivity artifact: %s", exc)
+
+    # 3. Multichannel Ablation (Stage 1 + Stage 2)
+    ablation_sources: list[str] = []
+    ablation_variants: list[AblationVariantSchema] = []
+    seen_variants: set[str] = set()
+    for fname in ("ablation_summary_stage1.json", "ablation_summary.json"):
+        abl_path = (root_resolved / "multichannel_ablation" / fname).resolve()
+        if not abl_path.is_relative_to(root_resolved) or not abl_path.is_file():
+            continue
+        try:
+            abl_payload = json.loads(abl_path.read_text(encoding="utf-8"))
+            raw_variants = abl_payload.get("variants")
+            if not isinstance(abl_payload, dict) or not isinstance(raw_variants, list):
+                continue
+            ablation_sources.append(f"artifacts/runs/multichannel_ablation/{fname}")
+            for item in raw_variants:
+                if not isinstance(item, dict):
+                    continue
+                v_name = str(item.get("name", ""))
+                if not v_name or v_name in seen_variants:
+                    continue
+                seen_variants.add(v_name)
+                ablation_variants.append(
+                    AblationVariantSchema(
+                        name=v_name,
+                        ablation_type=str(item.get("ablation_type", "")),
+                        model_type=str(item.get("model_type", "")),
+                        subset=str(item.get("subset", "")),
+                        feature_selection=str(item.get("feature_selection", "")),
+                        n_selected_features=int(item.get("n_selected_features", 0)),
+                        channel_agg=str(item.get("channel_agg", "")),
+                        channel_agg_target=(
+                            str(item["channel_agg_target"])
+                            if item.get("channel_agg_target") is not None
+                            else None
+                        ),
+                        n_channels=int(item.get("n_channels", 0)),
+                        micro_precision=_opt_float(item.get("micro_precision")),
+                        micro_recall=_opt_float(item.get("micro_recall")),
+                        micro_f1=_opt_float(item.get("micro_f1")),
+                        micro_far=_opt_float(item.get("micro_far")),
+                        micro_event_recall=_opt_float(item.get("micro_event_recall")),
+                        micro_event_precision=_opt_float(item.get("micro_event_precision")),
+                        micro_fa_events_per_1k=_opt_float(item.get("micro_fa_events_per_1k")),
+                        micro_mean_delay=_opt_float(item.get("micro_mean_delay")),
+                        macro_f1=_opt_float(item.get("macro_f1")),
+                        macro_event_recall=_opt_float(item.get("macro_event_recall")),
+                    )
+                )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            logger.warning("Failed to parse ablation artifact %s: %s", fname, exc)
+
+    if ablation_variants:
+        multichannel_ablation = MultichannelAblationSectionSchema(
+            available=True,
+            source_artifacts=ablation_sources,
+            variants=ablation_variants,
+        )
+    else:
+        multichannel_ablation = MultichannelAblationSectionSchema(
+            available=False,
+            unavailable_reason=(
+                "No multichannel ablation summary found under artifacts/runs/multichannel_ablation/. "
+                "Generate it with: python -m satguard.training.ablation --config configs/multichannel_ablation.yaml"
+            ),
+        )
+
+    return ResearchArtifactsResponse(
+        leaderboard=leaderboard,
+        threshold_sensitivity=threshold_sensitivity,
+        multichannel_ablation=multichannel_ablation,
+    )
+
+
+def _read_run_channel_evaluation(runs_root: Path, run_id: str) -> RunChannelEvaluationResponse:
+    """Read per-channel evaluation metrics for one run from run_summary.json."""
+    meta = _read_run_metadata(runs_root, run_id)
+    _, run_dir = _resolve_run_dir(runs_root, run_id)
+    summary_path = run_dir / "run_summary.json"
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    raw_channels = payload.get("channels") or []
+
+    channel_rows: list[RunChannelEvaluationSchema] = []
+    for rec in raw_channels:
+        if not isinstance(rec, dict) or rec.get("channel_id") is None:
+            continue
+        thresh = rec.get("threshold") if isinstance(rec.get("threshold"), dict) else {}
+        ev = rec.get("evaluation") if isinstance(rec.get("evaluation"), dict) else {}
+        channel_rows.append(
+            RunChannelEvaluationSchema(
+                channel_id=str(rec["channel_id"]),
+                spacecraft=str(rec["spacecraft"]) if rec.get("spacecraft") is not None else None,
+                test_length=_opt_int(rec.get("test_length")),
+                n_train_windows=_opt_int(rec.get("n_train_windows")),
+                n_val_windows=_opt_int(rec.get("n_val_windows")),
+                n_test_windows=_opt_int(rec.get("n_test_windows")),
+                threshold=_opt_float(thresh.get("threshold")),
+                threshold_method=(
+                    str(thresh["method"]) if thresh.get("method") is not None else None
+                ),
+                precision=_opt_float(ev.get("precision")),
+                recall=_opt_float(ev.get("recall")),
+                f1=_opt_float(ev.get("f1")),
+                false_alarm_rate=_opt_float(ev.get("false_alarm_rate")),
+                false_alarms_per_1k_steps=_opt_float(ev.get("false_alarms_per_1k_steps")),
+                total_events=_opt_int(ev.get("total_events")),
+                detected_events=_opt_int(ev.get("detected_events")),
+                event_recall=_opt_float(ev.get("event_recall")),
+                pred_events=_opt_int(ev.get("pred_events")),
+                false_alarm_events=_opt_int(ev.get("false_alarm_events")),
+                event_precision=_opt_float(ev.get("event_precision")),
+                false_alarm_events_per_1k_steps=_opt_float(
+                    ev.get("false_alarm_events_per_1k_steps")
+                ),
+                mean_detection_delay=_opt_float(ev.get("mean_detection_delay")),
+            )
+        )
+
+    return RunChannelEvaluationResponse(
+        run_id=meta.run_id,
+        model_type=meta.model_type,
+        dataset=meta.dataset,
+        window_config=meta.window_config,
+        threshold_config=meta.threshold_config,
+        aggregate_metrics=meta.evaluation_summary,
+        channels=channel_rows,
+    )
+
+
 def create_app(
     runs_root: str | Path | None = None,
     *,
@@ -434,6 +962,13 @@ def create_app(
             runs_root_exists=root.is_dir(),
             available_runs=_list_available_runs(root),
         )
+
+    @application.get("/demo/scenario", response_model=DemoScenarioResponse)
+    def get_demo_scenario(request: Request) -> DemoScenarioResponse:
+        """Return a self-contained, artifact-backed demo scenario for first-time users."""
+        runs_root: Path = request.app.state.runs_root
+        data_root: Path = request.app.state.data_root
+        return _resolve_demo_scenario(runs_root=runs_root, data_root=data_root)
 
     @application.post("/score", response_model=ScoreResponse)
     def score(payload: ScoreRequest, request: Request) -> ScoreResponse:
@@ -578,6 +1113,18 @@ def create_app(
         root: Path = request.app.state.runs_root
         return _read_run_metadata(root, run_id)
 
+    @application.get("/runs/{run_id}/evaluation", response_model=RunChannelEvaluationResponse)
+    def get_run_evaluation(run_id: str, request: Request) -> RunChannelEvaluationResponse:
+        """Return per-channel evaluation metrics for a single saved experiment run."""
+        root: Path = request.app.state.runs_root
+        return _read_run_channel_evaluation(root, run_id)
+
+    @application.get("/research/artifacts", response_model=ResearchArtifactsResponse)
+    def get_research_artifacts(request: Request) -> ResearchArtifactsResponse:
+        """Return recorded leaderboard, threshold sensitivity, and ablation summaries."""
+        root: Path = request.app.state.runs_root
+        return _read_research_artifacts(root)
+
     @application.post("/telemetry/upload", response_model=TelemetryUploadResponse)
     async def upload_telemetry(
         request: Request,
@@ -643,15 +1190,14 @@ def create_app(
                     ),
                 ) from exc
 
-            if parsed.n_features != artifacts.n_features:
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        f"Uploaded telemetry feature count ({parsed.n_features}) does not match "
-                        f"saved artifact feature count ({artifacts.n_features}) for "
-                        f"({clean_run_id!r}, {clean_channel_id!r})."
-                    ),
+            try:
+                select_model_features(
+                    parsed.telemetry,
+                    artifacts,
+                    context=f"Uploaded telemetry for ({clean_run_id!r}, {clean_channel_id!r})",
                 )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             if parsed.n_timesteps < artifacts.window_config.window_length:
                 raise HTTPException(
                     status_code=422,

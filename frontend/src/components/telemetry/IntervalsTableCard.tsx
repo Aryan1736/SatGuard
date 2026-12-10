@@ -1,17 +1,23 @@
 import { useState } from "react";
-import type { ScoreResponse } from "../../api/types";
+import type {
+  GroundTruthIntervalSchema,
+  ScoreResponse,
+} from "../../api/types";
 import {
   buildIntervalsCsv,
   buildIntervalsJson,
   sanitizeFilenameToken,
   triggerFileDownload,
 } from "../../utils/exportIntervals";
+import { computeIntervalGroundTruthSummary } from "../../utils/intervalOverlap";
 
 interface IntervalsTableCardProps {
   score: ScoreResponse;
   title?: string;
   headingId?: string;
   featureNames?: string[] | null;
+  groundTruthIntervals?: GroundTruthIntervalSchema[];
+  groundTruthAvailable?: boolean;
   selectedIntervalIndex?: number | null;
   isInvestigating?: boolean;
   onInvestigateInterval?: (intervalIndex: number) => void;
@@ -52,6 +58,8 @@ export function IntervalsTableCard({
   title,
   headingId,
   featureNames = null,
+  groundTruthIntervals = [],
+  groundTruthAvailable,
   selectedIntervalIndex = null,
   isInvestigating = false,
   onInvestigateInterval,
@@ -61,6 +69,8 @@ export function IntervalsTableCard({
     kind: "ok" | "error";
     message: string;
   } | null>(null);
+
+  const showGroundTruthColumns = groundTruthAvailable !== undefined;
 
   const handleExport = (format: "csv" | "json") => {
     const safeRun = sanitizeFilenameToken(score.run_id);
@@ -107,7 +117,8 @@ export function IntervalsTableCard({
             {title ?? `Model-Detected Intervals (${score.intervals.length})`}
           </h2>
           <p className="card-subtitle mono">
-            {score.run_id} · {score.channel_id} · threshold {score.threshold.toFixed(4)}
+            {score.run_id} · {score.channel_id} · threshold{" "}
+            {score.threshold.toFixed(4)}
           </p>
         </div>
         <div className="export-actions">
@@ -149,16 +160,27 @@ export function IntervalsTableCard({
             <thead>
               <tr>
                 <th>Range</th>
-                <th>Steps</th>
-                <th>Max Score</th>
+                <th>Duration</th>
+                <th>Peak Score</th>
                 <th>Mean Score</th>
-                <th>Top Features</th>
+                {showGroundTruthColumns ? (
+                  <>
+                    <th>GT Overlap (Ref)</th>
+                    <th>Detection Delay</th>
+                  </>
+                ) : null}
+                <th>Top Contributing Channels</th>
                 {onInvestigateInterval ? <th>Action</th> : null}
               </tr>
             </thead>
             <tbody>
               {score.intervals.map((iv, idx) => {
                 const isSelected = selectedIntervalIndex === idx;
+                const gtSummary =
+                  showGroundTruthColumns && groundTruthAvailable
+                    ? computeIntervalGroundTruthSummary(iv, groundTruthIntervals)
+                    : null;
+
                 return (
                   <tr
                     key={`${iv.start_idx}-${iv.end_idx}-${idx}`}
@@ -167,9 +189,31 @@ export function IntervalsTableCard({
                     <td className="mono">
                       [{iv.start_idx}, {iv.end_idx}]
                     </td>
-                    <td className="mono">{iv.duration_steps}</td>
+                    <td className="mono">{iv.duration_steps} steps</td>
                     <td className="mono">{formatScore(iv.max_score)}</td>
                     <td className="mono">{formatScore(iv.mean_score)}</td>
+                    {showGroundTruthColumns ? (
+                      <>
+                        <td className="mono">
+                          {!groundTruthAvailable ? (
+                            <span className="muted-note">Unavailable</span>
+                          ) : gtSummary?.overlaps ? (
+                            <span className="badge badge--gt mono">
+                              Overlap ({gtSummary.totalOverlapSteps} steps)
+                            </span>
+                          ) : (
+                            <span className="badge mono">No GT Overlap</span>
+                          )}
+                        </td>
+                        <td className="mono">
+                          {!groundTruthAvailable ||
+                          gtSummary?.minDetectionDelaySteps === null ||
+                          gtSummary?.minDetectionDelaySteps === undefined
+                            ? "—"
+                            : `+${gtSummary.minDetectionDelaySteps} steps`}
+                        </td>
+                      </>
+                    ) : null}
                     <td className="mono">
                       {formatTopFeatures(iv.channel_scores, featureNames)}
                     </td>

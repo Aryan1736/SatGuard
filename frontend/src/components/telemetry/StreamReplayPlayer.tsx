@@ -98,7 +98,10 @@ export function StreamReplayPlayer({
     if (isAtEnd) {
       return replayData.n_timesteps;
     }
-    return Math.min(replayData.n_timesteps, Math.max(1, currentStep.window_end_idx));
+    return Math.min(
+      replayData.n_timesteps,
+      Math.max(1, currentStep.window_end_idx)
+    );
   }, [currentStep, isAtEnd, replayData]);
 
   const progressiveScores = useMemo(() => {
@@ -140,6 +143,7 @@ export function StreamReplayPlayer({
       <section className="card" aria-label="Streaming replay loading" role="status">
         <div className="card-header">
           <div>
+            <p className="wf-step-kicker">TELEMETRY REPLAY</p>
             <h2 className="card-title">Chronological Streaming Replay</h2>
             <p className="card-subtitle mono">POST /stream/replay</p>
           </div>
@@ -163,6 +167,7 @@ export function StreamReplayPlayer({
       <section className="card" aria-label="Streaming replay error" role="alert">
         <div className="card-header">
           <div>
+            <p className="wf-step-kicker">TELEMETRY REPLAY</p>
             <h2 className="card-title">Chronological Streaming Replay</h2>
             <p className="card-subtitle mono">POST /stream/replay</p>
           </div>
@@ -210,17 +215,26 @@ export function StreamReplayPlayer({
     <section className="card" aria-labelledby="stream-replay-heading">
       <div className="card-header">
         <div>
+          <p className="wf-step-kicker">
+            TELEMETRY REPLAY · {data.channel_id} · {data.run_id}
+          </p>
           <h2 id="stream-replay-heading" className="card-title">
             Chronological Streaming Replay
           </h2>
           <p className="card-subtitle">
             Simulated chronological playback over stored/uploaded telemetry via{" "}
-            <code className="mono">POST /stream/replay</code> (not live
-            spacecraft telemetry).
+            <code className="mono">POST /stream/replay</code> (not a live
+            spacecraft connection).
           </p>
         </div>
         <div className="export-actions">
-          <span className="badge mono">{statusLabel}</span>
+          <span
+            className={`badge mono ${
+              isAtEnd ? "badge--ok" : isPlaying ? "badge--anomaly" : ""
+            }`}
+          >
+            {statusLabel}
+          </span>
           <button type="button" className="btn btn--sm" onClick={onClose}>
             Close
           </button>
@@ -314,13 +328,26 @@ export function StreamReplayPlayer({
             <div className="replay-progress-meta mono">
               <span>
                 Step {safeStepIndex + 1} / {steps.length} · Sample{" "}
-                {currentStep.sample_idx + 1} / {data.n_timesteps}
+                {currentStep.sample_idx + 1} / {data.n_timesteps} (
+                {progressPct.toFixed(0)}%)
               </span>
               <span>
                 Window [{currentStep.window_start_idx},{" "}
-                {currentStep.window_end_idx})
+                {currentStep.window_end_idx}) · {data.model_type}
               </span>
             </div>
+            <input
+              type="range"
+              min={0}
+              max={steps.length - 1}
+              value={safeStepIndex}
+              aria-label="Replay step scrubber"
+              className="replay-scrubber"
+              onChange={(event) => {
+                setIsPlaying(false);
+                setStepIndex(Number(event.target.value));
+              }}
+            />
             <div className="replay-progress-track" aria-hidden="true">
               <div
                 className="replay-progress-fill"
@@ -328,6 +355,19 @@ export function StreamReplayPlayer({
               />
             </div>
           </div>
+
+          {isAtEnd ? (
+            <div className="alert" role="status" style={{ marginBottom: "14px" }}>
+              <div className="alert-title">
+                Replay complete — {data.finalized_intervals.length} finalized{" "}
+                {data.finalized_intervals.length === 1 ? "interval" : "intervals"}
+              </div>
+              <p className="alert-body">
+                End-of-stream finalized intervals match batch scoring for{" "}
+                <code className="mono">{data.channel_id}</code>.
+              </p>
+            </div>
+          ) : null}
 
           <section
             className="ov-summary-grid"
@@ -342,7 +382,7 @@ export function StreamReplayPlayer({
               <span className="ov-summary-meta mono">
                 {currentStep.window_prediction
                   ? "Anomalous (> threshold)"
-                  : "Normal"}{" "}
+                  : "Within threshold"}{" "}
                 · thr {data.threshold.toFixed(4)}
               </span>
             </div>
@@ -389,11 +429,15 @@ export function StreamReplayPlayer({
             groundTruthAvailable={Boolean(data.ground_truth_comparison)}
             telemetrySeriesList={progressiveTelemetry}
             normalizeTelemetry={normalizeTelemetry}
+            selectedIntervalIndex={isAtEnd ? selectedIntervalIndex : null}
+            onSelectInterval={isAtEnd ? onInvestigateInterval : undefined}
           />
 
           <div className="investigation-section">
             <h3 className="card-title">
-              Finalized Intervals ({isAtEnd ? data.finalized_intervals.length : "Pending end-of-stream"})
+              Finalized Intervals (
+              {isAtEnd ? data.finalized_intervals.length : "Pending end-of-stream"}
+              )
             </h3>
             {!isAtEnd ? (
               <p className="muted-note">

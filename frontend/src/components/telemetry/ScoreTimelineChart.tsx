@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type {
   AnomalyIntervalSchema,
   GroundTruthIntervalSchema,
@@ -32,15 +32,18 @@ interface ScoreTimelineChartProps {
   featureIndex?: number;
   telemetrySeriesList?: TelemetrySeriesItem[];
   normalizeTelemetry?: boolean;
+  selectedIntervalIndex?: number | null;
+  onSelectInterval?: (intervalIndex: number) => void;
+  indexOffset?: number;
 }
 
 const WIDTH = 920;
-const SCORE_HEIGHT = 220;
-const TELEMETRY_HEIGHT = 150;
+const SCORE_HEIGHT = 230;
+const TELEMETRY_HEIGHT = 155;
 const PAD_LEFT = 64;
 const PAD_RIGHT = 18;
-const PAD_TOP = 16;
-const PAD_BOTTOM = 28;
+const PAD_TOP = 18;
+const PAD_BOTTOM = 34;
 const MAX_POINTS = 1000;
 
 function formatAxisNumber(value: number): string {
@@ -49,6 +52,14 @@ function formatAxisNumber(value: number): string {
     return value.toExponential(1);
   }
   return value.toFixed(2);
+}
+
+function formatReadoutScore(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1e5 || (value !== 0 && abs < 1e-3)) {
+    return value.toExponential(2);
+  }
+  return value.toFixed(4);
 }
 
 function buildPolylinePoints(
@@ -102,7 +113,11 @@ export function ScoreTimelineChart({
   featureIndex = 0,
   telemetrySeriesList,
   normalizeTelemetry = false,
+  selectedIntervalIndex = null,
+  onSelectInterval,
+  indexOffset = 0,
 }: ScoreTimelineChartProps) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const n = timestepScores.length;
   const plotWidth = WIDTH - PAD_LEFT - PAD_RIGHT;
   const scorePlotHeight = SCORE_HEIGHT - PAD_TOP - PAD_BOTTOM;
@@ -222,9 +237,72 @@ export function ScoreTimelineChart({
     plotWidth,
   ]);
 
+  const hoverDetails = useMemo(() => {
+    if (hoverIdx === null || hoverIdx < 0 || hoverIdx >= n) {
+      return null;
+    }
+    const scoreVal = timestepScores[hoverIdx];
+    const sampleIdx = indexOffset + hoverIdx;
+    const matchedDetIdx = modelIntervals.findIndex(
+      (iv) => hoverIdx >= iv.start_idx && hoverIdx <= iv.end_idx
+    );
+    const matchedGt = groundTruthAvailable
+      ? groundTruthIntervals.find(
+          (gt) => hoverIdx >= gt.start_idx && hoverIdx <= gt.end_idx
+        )
+      : undefined;
+
+    return {
+      localIdx: hoverIdx,
+      sampleIdx,
+      scoreVal,
+      exceeds: scoreVal > threshold,
+      matchedDetIdx,
+      matchedDet: matchedDetIdx >= 0 ? modelIntervals[matchedDetIdx] : null,
+      matchedGt: matchedGt ?? null,
+    };
+  }, [
+    hoverIdx,
+    n,
+    timestepScores,
+    indexOffset,
+    modelIntervals,
+    groundTruthAvailable,
+    groundTruthIntervals,
+    threshold,
+  ]);
+
+  const handleSvgMouseMove = (event: MouseEvent<SVGSVGElement>) => {
+    if (n === 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((event.clientX - rect.left) / rect.width) * WIDTH;
+    const clampedPlotX = Math.max(
+      0,
+      Math.min(plotWidth, svgX - PAD_LEFT)
+    );
+    const ratio = plotWidth > 0 ? clampedPlotX / plotWidth : 0;
+    const idx = Math.round(ratio * Math.max(0, n - 1));
+    setHoverIdx(Math.max(0, Math.min(n - 1, idx)));
+  };
+
+  const handleIntervalKeyDown = (
+    event: KeyboardEvent<SVGRectElement>,
+    idx: number
+  ) => {
+    if (!onSelectInterval) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelectInterval(idx);
+    }
+  };
+
   if (n === 0) {
     return null;
   }
+
+  const hoverX =
+    hoverDetails !== null ? indexToX(hoverDetails.localIdx, n, plotWidth) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -277,7 +355,31 @@ export function ScoreTimelineChart({
             className="chart-svg"
             role="img"
             aria-label={`Observed telemetry (${telemetryPlot.series.map((s) => s.label).join(", ")}) across ${n} timesteps`}
+            onMouseMove={handleSvgMouseMove}
+            onMouseLeave={() => setHoverIdx(null)}
           >
+            {modelIntervals.map((interval, idx) => {
+              const x1 = indexToX(interval.start_idx, n, plotWidth);
+              const x2 = indexToX(interval.end_idx, n, plotWidth);
+              const w = Math.max(2, x2 - x1);
+              const isSelected = selectedIntervalIndex === idx;
+              return (
+                <rect
+                  key={`tel-det-${idx}-${interval.start_idx}`}
+                  x={x1}
+                  y={PAD_TOP}
+                  width={w}
+                  height={TELEMETRY_HEIGHT - PAD_TOP - PAD_BOTTOM}
+                  fill={
+                    isSelected
+                      ? "rgba(242, 92, 56, 0.24)"
+                      : "rgba(242, 92, 56, 0.10)"
+                  }
+                  stroke={isSelected ? "#f25c38" : "none"}
+                  strokeWidth={isSelected ? "1" : "0"}
+                />
+              );
+            })}
             <text
               x={8}
               y={PAD_TOP + 10}
@@ -305,36 +407,121 @@ export function ScoreTimelineChart({
                 points={s.points}
               />
             ))}
+            {hoverX !== null ? (
+              <line
+                x1={hoverX}
+                y1={PAD_TOP}
+                x2={hoverX}
+                y2={TELEMETRY_HEIGHT - PAD_BOTTOM}
+                stroke="#8a8a96"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
+            ) : null}
+            <text
+              x={PAD_LEFT}
+              y={TELEMETRY_HEIGHT - 8}
+              fill="#8a8a96"
+              fontSize="10"
+              fontFamily="monospace"
+            >
+              {indexOffset}
+            </text>
+            <text
+              x={PAD_LEFT + plotWidth - 40}
+              y={TELEMETRY_HEIGHT - 8}
+              fill="#8a8a96"
+              fontSize="10"
+              fontFamily="monospace"
+            >
+              {indexOffset + n - 1}
+            </text>
           </svg>
         </div>
       ) : null}
 
       <div>
-        <div className="kv-label" style={{ marginBottom: "6px" }}>
-          Timestep Anomaly Score vs. Threshold
+        <div className="telemetry-plot-header">
+          <span className="kv-label">Timestep Anomaly Score vs. Threshold</span>
+          <span className="chart-readout mono" aria-live="polite">
+            {hoverDetails ? (
+              <>
+                Sample <strong>{hoverDetails.sampleIdx}</strong> · Score{" "}
+                <strong>{formatReadoutScore(hoverDetails.scoreVal)}</strong>{" "}
+                <span
+                  className={
+                    hoverDetails.exceeds ? "text-anomaly" : "text-muted"
+                  }
+                >
+                  ({hoverDetails.exceeds ? "above thr" : "within thr"})
+                </span>
+                {hoverDetails.matchedDet
+                  ? ` · Interval #${hoverDetails.matchedDetIdx + 1} [${indexOffset + hoverDetails.matchedDet.start_idx}, ${indexOffset + hoverDetails.matchedDet.end_idx}]`
+                  : ""}
+                {hoverDetails.matchedGt
+                  ? ` · GT [${indexOffset + hoverDetails.matchedGt.start_idx}, ${indexOffset + hoverDetails.matchedGt.end_idx}]`
+                  : ""}
+              </>
+            ) : onSelectInterval && modelIntervals.length > 0 ? (
+              "Hover to inspect scores · Click any highlighted band to investigate"
+            ) : (
+              "Hover chart to inspect timestep scores"
+            )}
+          </span>
         </div>
         <svg
           viewBox={`0 0 ${WIDTH} ${SCORE_HEIGHT}`}
           className="chart-svg"
           role="img"
           aria-label={`Anomaly score timeline across ${n} timesteps with ${modelIntervals.length} model-detected intervals`}
+          onMouseMove={handleSvgMouseMove}
+          onMouseLeave={() => setHoverIdx(null)}
         >
           {/* Model-detected interval bands */}
           {modelIntervals.map((interval, idx) => {
             const x1 = indexToX(interval.start_idx, n, plotWidth);
             const x2 = indexToX(interval.end_idx, n, plotWidth);
-            const w = Math.max(2, x2 - x1);
+            const w = Math.max(4, x2 - x1);
+            const isSelected = selectedIntervalIndex === idx;
+            const globalStart = indexOffset + interval.start_idx;
+            const globalEnd = indexOffset + interval.end_idx;
             return (
-              <rect
-                key={`det-${idx}-${interval.start_idx}`}
-                x={x1}
-                y={PAD_TOP}
-                width={w}
-                height={scorePlotHeight}
-                fill="rgba(242, 92, 56, 0.22)"
-                stroke="rgba(242, 92, 56, 0.72)"
-                strokeWidth="0.8"
-              />
+              <g key={`det-${idx}-${interval.start_idx}`}>
+                <rect
+                  x={x1}
+                  y={PAD_TOP}
+                  width={w}
+                  height={scorePlotHeight}
+                  fill={
+                    isSelected
+                      ? "rgba(242, 92, 56, 0.36)"
+                      : "rgba(242, 92, 56, 0.20)"
+                  }
+                  stroke={isSelected ? "#f4f4f6" : "rgba(242, 92, 56, 0.78)"}
+                  strokeWidth={isSelected ? "1.6" : "0.9"}
+                  style={onSelectInterval ? { cursor: "pointer" } : undefined}
+                  role={onSelectInterval ? "button" : undefined}
+                  tabIndex={onSelectInterval ? 0 : undefined}
+                  aria-label={
+                    onSelectInterval
+                      ? `Investigate detected interval #${idx + 1} [${globalStart}, ${globalEnd}]`
+                      : undefined
+                  }
+                  onClick={
+                    onSelectInterval ? () => onSelectInterval(idx) : undefined
+                  }
+                  onKeyDown={(e) => handleIntervalKeyDown(e, idx)}
+                />
+                {isSelected ? (
+                  <rect
+                    x={x1}
+                    y={PAD_TOP - 4}
+                    width={w}
+                    height={4}
+                    fill="#f25c38"
+                  />
+                ) : null}
+              </g>
             );
           })}
 
@@ -369,6 +556,15 @@ export function ScoreTimelineChart({
             strokeWidth="1.5"
             strokeDasharray="5 4"
           />
+          <text
+            x={PAD_LEFT + 6}
+            y={Math.max(PAD_TOP + 10, thresholdY - 5)}
+            fill="#f59e0b"
+            fontSize="10"
+            fontFamily="monospace"
+          >
+            thr {threshold.toFixed(4)}
+          </text>
 
           {/* Score polyline */}
           <polyline
@@ -377,6 +573,19 @@ export function ScoreTimelineChart({
             strokeWidth="1.3"
             points={scorePoints}
           />
+
+          {/* Hover crosshair */}
+          {hoverX !== null ? (
+            <line
+              x1={hoverX}
+              y1={PAD_TOP}
+              x2={hoverX}
+              y2={PAD_TOP + scorePlotHeight}
+              stroke="#8a8a96"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+          ) : null}
 
           {/* Axis labels */}
           <text
@@ -404,16 +613,25 @@ export function ScoreTimelineChart({
             fontSize="10"
             fontFamily="monospace"
           >
-            0
+            {indexOffset}
           </text>
           <text
-            x={PAD_LEFT + plotWidth - 36}
+            x={PAD_LEFT + plotWidth / 2 - 36}
             y={SCORE_HEIGHT - 4}
             fill="#8a8a96"
             fontSize="10"
             fontFamily="monospace"
           >
-            {n - 1}
+            Sample Index
+          </text>
+          <text
+            x={PAD_LEFT + plotWidth - 40}
+            y={SCORE_HEIGHT - 4}
+            fill="#8a8a96"
+            fontSize="10"
+            fontFamily="monospace"
+          >
+            {indexOffset + n - 1}
           </text>
         </svg>
       </div>
