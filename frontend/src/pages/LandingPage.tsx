@@ -93,20 +93,34 @@ export function LandingPage() {
                   Detecting unusual behavior in spacecraft telemetry
                 </h1>
                 <p className="ts-hero-subtitle">
-                  SatGuard learns normal temporal patterns across multi-channel
-                  spacecraft sensors, scores held-out sequences against
-                  validation-selected thresholds, and highlights contributing
-                  channels without claiming operational flight readiness.
+                  SatGuard analyzes spacecraft telemetry—time-ordered sensor and
+                  command readings—to flag unusual temporal behavior against
+                  validation-selected thresholds. Try Demo Mode to run a real
+                  preconfigured analysis immediately without training models or
+                  downloading datasets. Anomaly scores highlight unusual
+                  patterns, not confirmed spacecraft failures.
                 </p>
 
                 <div className="ts-hero-actions">
                   <Link
-                    to="/overview"
+                    to="/demo"
                     className="ts-split-btn ts-split-btn--accent"
+                  >
+                    <span className="ts-split-label">Try Demo</span>
+                    <span
+                      className="ts-split-arrow ts-split-arrow--dark"
+                      aria-hidden="true"
+                    >
+                      →
+                    </span>
+                  </Link>
+                  <Link
+                    to="/overview"
+                    className="ts-split-btn ts-split-btn--light"
                   >
                     <span className="ts-split-label">Enter Mission Control</span>
                     <span
-                      className="ts-split-arrow ts-split-arrow--dark"
+                      className="ts-split-arrow ts-split-arrow--accent"
                       aria-hidden="true"
                     >
                       →

@@ -9,6 +9,7 @@ Base URL in local development is controlled by the frontend environment configur
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
 | `GET` | `/health` | API readiness and available run IDs | Returns service/version and whether the runs root exists. |
+| `GET` | `/demo/scenario` | Resolve a self-contained demo scenario | Prefers verified NASA SMAP (`e4_forecasting_cnn_smap52` / `e1_robust_zscore_smap52` / `e3_reconstruction_autoencoder_smap52` on `P-1`), falls back to `synthetic_demo` (`SYN-1`), or returns `available: false` with recovery hints. |
 | `POST` | `/score` | Score a telemetry batch using saved artifacts | Requires a compatible `run_id` and `channel_id`. |
 | `GET` | `/runs` | List valid experiment runs | Optional filters: `model_type`, `dataset`, `q`. |
 | `GET` | `/runs/{run_id}` | Read metadata for one experiment run | Returns frontend-facing run metadata. |

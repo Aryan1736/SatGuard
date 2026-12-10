@@ -48,9 +48,15 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Existing features are not accidentally marked complete or removed.
 - No application behavior is changed in this documentation-only phase.
 
-## Phase 2 — Demo Mode and onboarding
+## Phase 2 — Demo Mode and onboarding (`Complete`)
 
 **Branch:** `feat/demo-mode-onboarding`
+
+### Implementation notes (`2026-12-10`)
+
+- Added `GET /demo/scenario` (`DemoScenarioResponse`) in `src/satguard/api/app.py` and `src/satguard/api/schemas.py`. It resolves a verified NASA SMAP benchmark scenario (`P-1` with `e4_forecasting_cnn_smap52`, `e1_robust_zscore_smap52`, or `e3_reconstruction_autoencoder_smap52`) when artifacts and raw data are present, falls back to the deterministic `synthetic_demo` (`SYN-1`, `robust_zscore`, `seed=42`) when only synthetic artifacts exist, and returns `available: false` with actionable recovery instructions otherwise.
+- Added `/demo` (`DemoPage.tsx`), `GuidedOnboarding.tsx` (skippable/reopenable 5-concept walkthrough), and updated `LandingPage.tsx` with a prominent **Try Demo** CTA while preserving all existing routes (`/overview`, `/runs`, `/telemetry`) and `TelemetryPage.tsx`.
+- Verified with `pytest -q` (`130 passed, 2 skipped`), `npm run typecheck`, `npm test` (`48 passed`), `npm run build`, and live Browser QA at `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 

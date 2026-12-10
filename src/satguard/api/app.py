@@ -21,6 +21,7 @@ from satguard.api.schemas import (
     DatasetChannelsResponse,
     DatasetGroundTruthResponse,
     DatasetTelemetryResponse,
+    DemoScenarioResponse,
     GroundTruthIntervalSchema,
     HealthResponse,
     InvestigateRequest,
@@ -52,6 +53,7 @@ from satguard.inference import (
     load_channel_artifacts,
     score_channel_from_run,
 )
+from satguard.training.experiment import generate_synthetic_channels
 
 logger = logging.getLogger("satguard.api")
 
@@ -385,6 +387,148 @@ def _has_ground_truth_in_manifest(entry: dict[str, Any]) -> bool:
     return True
 
 
+_DEMO_NASA_CANDIDATES: tuple[tuple[str, str, str], ...] = (
+    ("e4_forecasting_cnn_smap52", "P-1", "Causal 1D CNN Forecaster (E4)"),
+    ("e1_robust_zscore_smap52", "P-1", "Robust Z-Score Baseline (E1)"),
+    ("e3_reconstruction_autoencoder_smap52", "P-1", "Reconstruction Autoencoder (E3)"),
+)
+
+
+def _resolve_demo_scenario(
+    runs_root: Path,
+    data_root: Path,
+) -> DemoScenarioResponse:
+    """Resolve a self-contained, artifact-backed demo scenario without fabricating results."""
+    if runs_root.is_dir() and data_root.is_dir():
+        for run_id, channel_id, model_label in _DEMO_NASA_CANDIDATES:
+            try:
+                run_dir = _resolve_artifact_paths(runs_root, run_id, channel_id)
+                load_channel_artifacts(run_dir, channel_id)
+                meta = _read_run_metadata(runs_root, run_id)
+                test_path = _resolve_safe_dataset_file(data_root, "test", f"{channel_id}.npy")
+                if not test_path.is_file():
+                    continue
+                raw_arr = np.load(test_path, allow_pickle=False)
+                arr = _validate_2d_finite(raw_arr, name=f"{channel_id}.test")
+            except (HTTPException, FileNotFoundError, ArtifactValidationError, OSError, ValueError, TypeError):
+                continue
+
+            gt_intervals: list[GroundTruthIntervalSchema] = []
+            gt_available = False
+            labels_path = data_root / "labeled_anomalies.csv"
+            if labels_path.is_file():
+                try:
+                    records = load_label_records(labels_path)
+                    matches = [
+                        rec
+                        for rec in records
+                        if rec.channel_id == channel_id and rec.spacecraft == "SMAP"
+                    ]
+                    if len(matches) == 1 and matches[0].num_values == int(arr.shape[0]):
+                        rec = matches[0]
+                        gt_available = True
+                        gt_intervals = [
+                            GroundTruthIntervalSchema(
+                                start_idx=start,
+                                end_idx=end,
+                                anomaly_class=(
+                                    rec.anomaly_classes[idx]
+                                    if idx < len(rec.anomaly_classes)
+                                    else None
+                                ),
+                            )
+                            for idx, (start, end) in enumerate(rec.anomaly_sequences)
+                        ]
+                except (DataIngestionError, OSError, ValueError):
+                    gt_available = False
+                    gt_intervals = []
+
+            return DemoScenarioResponse(
+                available=True,
+                scenario_id=f"smap-{channel_id.lower()}-{run_id}",
+                title=f"NASA SMAP Telemetry — Channel {channel_id}",
+                description=(
+                    "Held-out spacecraft telemetry from NASA's Soil Moisture Active Passive (SMAP) "
+                    f"mission (channel {channel_id}), scored with a pre-trained {model_label} "
+                    "using its validation-selected threshold."
+                ),
+                provenance="nasa_smap_benchmark",
+                provenance_label="NASA SMAP Public Benchmark (Held-Out Test Split)",
+                is_synthetic=False,
+                run_id=run_id,
+                channel_id=channel_id,
+                model_type=meta.model_type,
+                model_label=model_label,
+                spacecraft="SMAP",
+                n_timesteps=int(arr.shape[0]),
+                n_features=int(arr.shape[1]),
+                feature_note=(
+                    "Feature 0 is continuous spacecraft telemetry; features 1–24 are binary "
+                    "command/status flags."
+                ),
+                telemetry=arr.tolist(),
+                ground_truth_available=gt_available,
+                ground_truth_intervals=gt_intervals,
+            )
+
+    # Fallback: check for deterministic synthetic_demo artifacts under runs_root
+    if runs_root.is_dir():
+        try:
+            syn_run_dir = _resolve_artifact_paths(runs_root, "synthetic_demo", "SYN-1")
+            load_channel_artifacts(syn_run_dir, "SYN-1")
+            syn_meta = _read_run_metadata(runs_root, "synthetic_demo")
+            syn_channels = generate_synthetic_channels(seed=42)
+            syn1 = next((ch for ch in syn_channels if ch.channel_id == "SYN-1"), None)
+            if syn1 is not None:
+                return DemoScenarioResponse(
+                    available=True,
+                    scenario_id="synthetic-demo-syn1",
+                    title="Simulated Spacecraft Telemetry — Channel SYN-1",
+                    description=(
+                        "Deterministic 3-channel synthetic telemetry with injected test anomalies, "
+                        "scored with the Robust Z-Score Baseline (E1) artifact."
+                    ),
+                    provenance="synthetic_demo",
+                    provenance_label="Synthetic / Simulated Demo Data (Not NASA Benchmark)",
+                    is_synthetic=True,
+                    run_id="synthetic_demo",
+                    channel_id="SYN-1",
+                    model_type=syn_meta.model_type,
+                    model_label="Robust Z-Score Baseline (E1)",
+                    spacecraft="SYNTHETIC",
+                    n_timesteps=int(syn1.test.shape[0]),
+                    n_features=int(syn1.test.shape[1]),
+                    feature_note=(
+                        "3-channel deterministic synthetic telemetry (seed=42) generated for "
+                        "CPU demonstration when NASA SMAP/MSL files are not mounted."
+                    ),
+                    telemetry=syn1.test.tolist(),
+                    ground_truth_available=True,
+                    ground_truth_intervals=[
+                        GroundTruthIntervalSchema(
+                            start_idx=start,
+                            end_idx=end,
+                            anomaly_class="synthetic",
+                        )
+                        for start, end in syn1.anomaly_intervals
+                    ],
+                )
+        except (HTTPException, FileNotFoundError, ArtifactValidationError, OSError, ValueError, TypeError):
+            pass
+
+    return DemoScenarioResponse(
+        available=False,
+        unavailable_reason=(
+            "No compatible model artifacts or demo telemetry were found on the backend."
+        ),
+        recovery_hint=(
+            "Generate the deterministic synthetic demo run with: "
+            "python -m satguard.training.experiment --config configs/phase1_baseline.yaml "
+            "--synthetic --output-dir artifacts/runs/synthetic_demo"
+        ),
+    )
+
+
 def create_app(
     runs_root: str | Path | None = None,
     *,
@@ -434,6 +578,13 @@ def create_app(
             runs_root_exists=root.is_dir(),
             available_runs=_list_available_runs(root),
         )
+
+    @application.get("/demo/scenario", response_model=DemoScenarioResponse)
+    def get_demo_scenario(request: Request) -> DemoScenarioResponse:
+        """Return a self-contained, artifact-backed demo scenario for first-time users."""
+        runs_root: Path = request.app.state.runs_root
+        data_root: Path = request.app.state.data_root
+        return _resolve_demo_scenario(runs_root=runs_root, data_root=data_root)
 
     @application.post("/score", response_model=ScoreResponse)
     def score(payload: ScoreRequest, request: Request) -> ScoreResponse:

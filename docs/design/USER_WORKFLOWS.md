@@ -16,17 +16,14 @@ The proposed navigation is organized around user goals:
 
 Do not create a navigation item unless it has a meaningful user task and implemented content. Route names can be adapted after the Phase 1 route audit.
 
-## 2. First-time user journey
+## 2. First-time user journey (Implemented in `/demo`)
 
-1. Arrive at Home.
-2. Read a short explanation: SatGuard looks for unusual patterns in spacecraft telemetry; an anomaly is not proof of a physical fault.
-3. Choose **Try Demo**.
-4. See a short explanation of the selected example, its source, and whether it is benchmark or synthetic data.
-5. Start the preconfigured analysis.
-6. See a clear progress state and plain-language status.
-7. Review the result summary and telemetry chart.
-8. Select an interval to inspect its score and available channel-level evidence.
-9. Optionally open the technical details or download a report.
+1. Arrive at Home (`/`) and read the plain-language explanation: SatGuard analyzes spacecraft telemetry for unusual temporal patterns, and an anomaly is not proof of a physical fault.
+2. Choose **Try Demo** to open `/demo`.
+3. Optionally step through, skip, or reopen the 5-concept **Guided Onboarding** (`Telemetry Data`, `Anomaly Scores`, `Detection Thresholds`, `Detected Intervals`, `Investigation Evidence`).
+4. Review the preconfigured scenario card, which visibly labels data provenance (`NASA SMAP Public Benchmark` vs. `Synthetic / Simulated Demo Data`) and the selected model artifact.
+5. Click **Run Demo Analysis** to execute real backend inference (`POST /score`) without training models, editing YAML, or selecting IDs.
+6. Review the plain-language summary, `ScoreTimelineChart`, flagged intervals table, and `IntervalInvestigationPanel` (`POST /investigate`), or see actionable recovery guidance if the backend or artifacts are unavailable.
 
 The default journey should not require training, editing YAML, selecting thresholds, or understanding model internals.
 

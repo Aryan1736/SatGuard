@@ -290,3 +290,26 @@ export interface StreamReplayResponse {
   timestamps?: TimestampValue[] | null;
   ground_truth_comparison?: StreamGroundTruthComparisonSchema | null;
 }
+
+export interface DemoScenarioResponse {
+  available: boolean;
+  scenario_id?: string | null;
+  title?: string | null;
+  description?: string | null;
+  provenance?: string | null;
+  provenance_label?: string | null;
+  is_synthetic: boolean;
+  run_id?: string | null;
+  channel_id?: string | null;
+  model_type?: string | null;
+  model_label?: string | null;
+  spacecraft?: string | null;
+  n_timesteps?: number | null;
+  n_features?: number | null;
+  feature_note?: string | null;
+  telemetry?: number[][] | null;
+  ground_truth_available: boolean;
+  ground_truth_intervals: GroundTruthIntervalSchema[];
+  unavailable_reason?: string | null;
+  recovery_hint?: string | null;
+}

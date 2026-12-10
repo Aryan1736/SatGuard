@@ -507,3 +507,30 @@ class TelemetryUploadResponse(BaseModel):
     feature_names: list[str] | None = None
     timestamps: list[TimestampValue] | None = None
     telemetry: list[list[float]]
+
+
+class DemoScenarioResponse(BaseModel):
+    """Self-contained demo scenario metadata and telemetry resolved from available artifacts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    scenario_id: str | None = None
+    title: str | None = None
+    description: str | None = None
+    provenance: str | None = None
+    provenance_label: str | None = None
+    is_synthetic: bool = False
+    run_id: str | None = None
+    channel_id: str | None = None
+    model_type: str | None = None
+    model_label: str | None = None
+    spacecraft: str | None = None
+    n_timesteps: int | None = None
+    n_features: int | None = None
+    feature_note: str | None = None
+    telemetry: list[list[float]] | None = None
+    ground_truth_available: bool = False
+    ground_truth_intervals: list[GroundTruthIntervalSchema] = Field(default_factory=list)
+    unavailable_reason: str | None = None
+    recovery_hint: str | None = None

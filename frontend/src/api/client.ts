@@ -3,6 +3,7 @@ import type {
   DatasetChannelsResponse,
   DatasetGroundTruthResponse,
   DatasetTelemetryResponse,
+  DemoScenarioResponse,
   HealthResponse,
   InvestigateRequest,
   InvestigateResponse,
@@ -251,6 +252,18 @@ function isStreamReplayResponse(data: unknown): data is StreamReplayResponse {
   );
 }
 
+function isDemoScenarioResponse(data: unknown): data is DemoScenarioResponse {
+  if (!isRecord(data)) {
+    return false;
+  }
+  return (
+    typeof data.available === "boolean" &&
+    typeof data.is_synthetic === "boolean" &&
+    typeof data.ground_truth_available === "boolean" &&
+    Array.isArray(data.ground_truth_intervals)
+  );
+}
+
 async function extractErrorDetail(response: Response): Promise<string | undefined> {
   try {
     const contentType = response.headers.get("content-type") ?? "";
@@ -283,6 +296,20 @@ export class SatGuardApiClient {
     if (!isHealthResponse(data)) {
       throw new ApiError(
         "Backend /health response did not match the expected schema.",
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async getDemoScenario(signal?: AbortSignal): Promise<DemoScenarioResponse> {
+    const data = await this.requestJson("/demo/scenario", {
+      method: "GET",
+      signal,
+    });
+    if (!isDemoScenarioResponse(data)) {
+      throw new ApiError(
+        "Backend /demo/scenario response did not match the expected schema.",
         "invalid_response"
       );
     }
