@@ -13,6 +13,8 @@ Base URL in local development is controlled by the frontend environment configur
 | `POST` | `/score` | Score a telemetry batch using saved artifacts | Requires a compatible `run_id` and `channel_id`. |
 | `GET` | `/runs` | List valid experiment runs | Optional filters: `model_type`, `dataset`, `q`. |
 | `GET` | `/runs/{run_id}` | Read metadata for one experiment run | Returns frontend-facing run metadata including optional `feature_indices` and `expected_input_n_features`. |
+| `GET` | `/runs/{run_id}/evaluation` | Read per-channel evaluation metrics for one run | Extracts per-channel threshold and evaluation metrics from `run_summary.json` without loading models. |
+| `GET` | `/research/artifacts` | Read recorded research summaries under `runs_root` | Returns `leaderboard`, `threshold_sensitivity`, and `multichannel_ablation` sections with `available: false` when absent. |
 | `POST` | `/telemetry/upload` | Parse and validate an uploaded `.npy` or `.csv` file | Multipart upload; does not persist the uploaded file. Optional `run_id` and `channel_id` must be supplied together for artifact compatibility validation via `select_model_features`. |
 | `GET` | `/datasets/smap-msl/channels` | List manifest-backed SMAP/MSL channels | Optional `included_only` query parameter. |
 | `GET` | `/datasets/smap-msl/channels/{channel_id}/telemetry` | Read held-out test telemetry for a manifest-validated channel | Read-only test split. |

@@ -5,6 +5,7 @@ import { DemoPage } from "./pages/DemoPage";
 import { LandingPage } from "./pages/LandingPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ResearchPage } from "./pages/ResearchPage";
 import { RunsPage } from "./pages/RunsPage";
 import { TelemetryPage } from "./pages/TelemetryPage";
 
@@ -42,6 +43,14 @@ export function App() {
         element={
           <AppShell health={health}>
             <RunsPage health={health} />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/research"
+        element={
+          <AppShell health={health}>
+            <ResearchPage health={health} />
           </AppShell>
         }
       />

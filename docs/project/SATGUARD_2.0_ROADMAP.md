@@ -160,9 +160,15 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - False positives and missed anomalies are not hidden where evaluation context is shown.
 - No UI copy implies a proven fault or root-cause diagnosis.
 
-## Phase 6 — Research & Models
+## Phase 6 — Research & Models (`Complete`)
 
 **Branch:** `feat/research-dashboard`
+
+### Implementation notes (`2026-12-10`)
+
+- Added read-only research endpoints in `src/satguard/api/app.py` and `src/satguard/api/schemas.py`: `GET /research/artifacts` (serves recorded `leaderboard.json`, `sensitivity_aggregate.csv`, and `ablation_summary*.json` with explicit `available: false` when missing) and `GET /runs/{run_id}/evaluation` (extracts per-channel evaluation metrics from `run_summary.json` without model loading), verified in `tests/test_research_api.py`.
+- Added `/research` (`ResearchPage.tsx`) and **Research & Models** navigation in `AppShell.tsx`, composed of `ResearchOverviewSection`, `ModelCatalogSection` (5 implemented detectors), `DatasetCatalogSection` (SMAP, MSL, Synthetic Demo), `ExperimentRunsSection`, `EvaluationComparisonSection` (SMAP/MSL separation, protocol mismatch notice, SVG charts, explicit unavailable notice for uncomputed Point-Adjusted and ROC-AUC/PR-AUC metrics), `PerChannelSection`, `ThresholdSensitivitySection`, `AblationStudiesSection`, and `ResearchModePanel`.
+- Verified with `.venv\Scripts\python.exe -m pytest -q` (`134 passed, 2 skipped`), `npm run typecheck`, `npm test` (`69 passed`), `npm run build`, and live Browser QA across `1440×900`, `768×1024`, and `390×844`.
 
 ### Scope
 

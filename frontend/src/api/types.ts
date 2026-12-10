@@ -315,3 +315,162 @@ export interface DemoScenarioResponse {
   unavailable_reason?: string | null;
   recovery_hint?: string | null;
 }
+
+export interface LeaderboardEntrySchema {
+  name: string;
+  benchmark: string;
+  subset?: string | null;
+  dataset_name?: string | null;
+  model_type: string;
+  run_dir?: string | null;
+  notes?: string | null;
+  n_channels: number;
+  excluded_channels?: string[] | null;
+  total_timesteps?: number | null;
+  total_events?: number | null;
+  detected_events?: number | null;
+  val_fraction?: number | null;
+  window_length?: number | null;
+  stride?: number | null;
+  label_rule?: string | null;
+  threshold_method?: string | null;
+  threshold_rule?: string | null;
+  time_agg?: string | null;
+  channel_agg?: string | null;
+  seed?: number | null;
+  micro_precision?: number | null;
+  micro_recall?: number | null;
+  micro_f1?: number | null;
+  micro_far?: number | null;
+  micro_fa_per_1k_steps?: number | null;
+  micro_event_recall?: number | null;
+  micro_event_precision?: number | null;
+  micro_fa_events_per_1k_steps?: number | null;
+  micro_mean_detection_delay?: number | null;
+  macro_precision?: number | null;
+  macro_recall?: number | null;
+  macro_f1?: number | null;
+  macro_far?: number | null;
+  macro_event_recall?: number | null;
+  zero_detection_channels?: number | null;
+  high_far_channels?: number | null;
+  protocol_compatible?: boolean | null;
+  protocol_mismatches: string[];
+  protocol_warnings: string[];
+  rank?: number | null;
+}
+
+export interface LeaderboardSectionSchema {
+  available: boolean;
+  source_artifact?: string | null;
+  sort_by?: string | null;
+  strict_protocol?: boolean | null;
+  protocol_compatibility?: Record<string, unknown> | null;
+  entries: LeaderboardEntrySchema[];
+  unavailable_reason?: string | null;
+}
+
+export interface ThresholdSensitivityEntrySchema {
+  run_name: string;
+  threshold_label: string;
+  threshold_method: string;
+  quantile?: number | null;
+  std_multiplier?: number | null;
+  n_channels: number;
+  total_timesteps?: number | null;
+  micro_precision?: number | null;
+  micro_recall?: number | null;
+  micro_f1?: number | null;
+  micro_far?: number | null;
+  micro_fa_per_1k_steps?: number | null;
+  micro_event_recall?: number | null;
+  detected_events?: number | null;
+  total_events?: number | null;
+  micro_event_precision?: number | null;
+  micro_fa_events_per_1k_steps?: number | null;
+  mean_detection_delay?: number | null;
+  median_detection_delay?: number | null;
+  macro_precision?: number | null;
+  macro_recall?: number | null;
+  macro_f1?: number | null;
+  macro_far?: number | null;
+  macro_event_recall?: number | null;
+  zero_detection_channel_count?: number | null;
+  high_far_channel_count?: number | null;
+}
+
+export interface ThresholdSensitivitySectionSchema {
+  available: boolean;
+  source_artifact?: string | null;
+  entries: ThresholdSensitivityEntrySchema[];
+  unavailable_reason?: string | null;
+}
+
+export interface AblationVariantSchema {
+  name: string;
+  ablation_type: string;
+  model_type: string;
+  subset: string;
+  feature_selection: string;
+  n_selected_features: number;
+  channel_agg: string;
+  channel_agg_target?: string | null;
+  n_channels: number;
+  micro_precision?: number | null;
+  micro_recall?: number | null;
+  micro_f1?: number | null;
+  micro_far?: number | null;
+  micro_event_recall?: number | null;
+  micro_event_precision?: number | null;
+  micro_fa_events_per_1k?: number | null;
+  micro_mean_delay?: number | null;
+  macro_f1?: number | null;
+  macro_event_recall?: number | null;
+}
+
+export interface MultichannelAblationSectionSchema {
+  available: boolean;
+  source_artifacts: string[];
+  variants: AblationVariantSchema[];
+  unavailable_reason?: string | null;
+}
+
+export interface ResearchArtifactsResponse {
+  leaderboard: LeaderboardSectionSchema;
+  threshold_sensitivity: ThresholdSensitivitySectionSchema;
+  multichannel_ablation: MultichannelAblationSectionSchema;
+}
+
+export interface RunChannelEvaluationSchema {
+  channel_id: string;
+  spacecraft?: string | null;
+  test_length?: number | null;
+  n_train_windows?: number | null;
+  n_val_windows?: number | null;
+  n_test_windows?: number | null;
+  threshold?: number | null;
+  threshold_method?: string | null;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  false_alarm_rate?: number | null;
+  false_alarms_per_1k_steps?: number | null;
+  total_events?: number | null;
+  detected_events?: number | null;
+  event_recall?: number | null;
+  pred_events?: number | null;
+  false_alarm_events?: number | null;
+  event_precision?: number | null;
+  false_alarm_events_per_1k_steps?: number | null;
+  mean_detection_delay?: number | null;
+}
+
+export interface RunChannelEvaluationResponse {
+  run_id: string;
+  model_type: string;
+  dataset: RunDatasetMetadataSchema;
+  window_config: WindowConfigSchema;
+  threshold_config: Record<string, unknown> | null;
+  aggregate_metrics: Record<string, unknown> | null;
+  channels: RunChannelEvaluationSchema[];
+}

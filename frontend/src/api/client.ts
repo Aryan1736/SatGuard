@@ -7,6 +7,8 @@ import type {
   HealthResponse,
   InvestigateRequest,
   InvestigateResponse,
+  ResearchArtifactsResponse,
+  RunChannelEvaluationResponse,
   RunMetadataResponse,
   RunsListResponse,
   ScoreRequest,
@@ -105,6 +107,42 @@ function isRunMetadataResponse(data: unknown): data is RunMetadataResponse {
     Array.isArray(record.channel_ids) &&
     typeof record.window_config === "object" &&
     record.window_config !== null
+  );
+}
+
+function isResearchArtifactsResponse(
+  data: unknown
+): data is ResearchArtifactsResponse {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+  const record = data as Record<string, unknown>;
+  const isSection = (sec: unknown) =>
+    typeof sec === "object" &&
+    sec !== null &&
+    typeof (sec as Record<string, unknown>).available === "boolean";
+  return (
+    isSection(record.leaderboard) &&
+    isSection(record.threshold_sensitivity) &&
+    isSection(record.multichannel_ablation)
+  );
+}
+
+function isRunChannelEvaluationResponse(
+  data: unknown
+): data is RunChannelEvaluationResponse {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+  const record = data as Record<string, unknown>;
+  return (
+    typeof record.run_id === "string" &&
+    typeof record.model_type === "string" &&
+    typeof record.dataset === "object" &&
+    record.dataset !== null &&
+    typeof record.window_config === "object" &&
+    record.window_config !== null &&
+    Array.isArray(record.channels)
   );
 }
 
@@ -484,6 +522,40 @@ export class SatGuardApiClient {
     if (!isStreamReplayResponse(data)) {
       throw new ApiError(
         "Backend /stream/replay response did not match the expected schema.",
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async getResearchArtifacts(
+    signal?: AbortSignal
+  ): Promise<ResearchArtifactsResponse> {
+    const data = await this.requestJson("/research/artifacts", {
+      method: "GET",
+      signal,
+    });
+    if (!isResearchArtifactsResponse(data)) {
+      throw new ApiError(
+        "Backend /research/artifacts response did not match the expected schema.",
+        "invalid_response"
+      );
+    }
+    return data;
+  }
+
+  async getRunEvaluation(
+    runId: string,
+    signal?: AbortSignal
+  ): Promise<RunChannelEvaluationResponse> {
+    const encodedRunId = encodeURIComponent(runId);
+    const data = await this.requestJson(`/runs/${encodedRunId}/evaluation`, {
+      method: "GET",
+      signal,
+    });
+    if (!isRunChannelEvaluationResponse(data)) {
+      throw new ApiError(
+        `Backend /runs/${encodedRunId}/evaluation response did not match the expected schema.`,
         "invalid_response"
       );
     }

@@ -17,6 +17,7 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
   { to: "/overview", label: "Mission Overview" },
   { to: "/telemetry", label: "Analyze Telemetry" },
   { to: "/runs", label: "Experiment Runs" },
+  { to: "/research", label: "Research & Models" },
 ];
 
 const SECONDARY_NAV_ITEMS: NavItem[] = [

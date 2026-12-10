@@ -536,3 +536,198 @@ class DemoScenarioResponse(BaseModel):
     ground_truth_intervals: list[GroundTruthIntervalSchema] = Field(default_factory=list)
     unavailable_reason: str | None = None
     recovery_hint: str | None = None
+
+
+class LeaderboardEntrySchema(BaseModel):
+    """Single benchmark run entry from the recorded leaderboard artifact."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    benchmark: str
+    subset: str | None = None
+    dataset_name: str | None = None
+    model_type: str
+    run_dir: str | None = None
+    notes: str | None = None
+    n_channels: int
+    excluded_channels: list[str] | None = None
+    total_timesteps: int | None = None
+    total_events: int | None = None
+    detected_events: int | None = None
+    val_fraction: float | None = None
+    window_length: int | None = None
+    stride: int | None = None
+    label_rule: str | None = None
+    threshold_method: str | None = None
+    threshold_rule: str | None = None
+    time_agg: str | None = None
+    channel_agg: str | None = None
+    seed: int | None = None
+    micro_precision: float | None = None
+    micro_recall: float | None = None
+    micro_f1: float | None = None
+    micro_far: float | None = None
+    micro_fa_per_1k_steps: float | None = None
+    micro_event_recall: float | None = None
+    micro_event_precision: float | None = None
+    micro_fa_events_per_1k_steps: float | None = None
+    micro_mean_detection_delay: float | None = None
+    macro_precision: float | None = None
+    macro_recall: float | None = None
+    macro_f1: float | None = None
+    macro_far: float | None = None
+    macro_event_recall: float | None = None
+    zero_detection_channels: int | None = None
+    high_far_channels: int | None = None
+    protocol_compatible: bool | None = None
+    protocol_mismatches: list[str] = Field(default_factory=list)
+    protocol_warnings: list[str] = Field(default_factory=list)
+    rank: int | None = None
+
+
+class LeaderboardSectionSchema(BaseModel):
+    """Recorded experiment leaderboard summary with protocol compatibility metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    source_artifact: str | None = None
+    sort_by: str | None = None
+    strict_protocol: bool | None = None
+    protocol_compatibility: dict[str, Any] | None = None
+    entries: list[LeaderboardEntrySchema] = Field(default_factory=list)
+    unavailable_reason: str | None = None
+
+
+class ThresholdSensitivityEntrySchema(BaseModel):
+    """Aggregate threshold sensitivity row for one run and threshold setting."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_name: str
+    threshold_label: str
+    threshold_method: str
+    quantile: float | None = None
+    std_multiplier: float | None = None
+    n_channels: int
+    total_timesteps: int | None = None
+    micro_precision: float | None = None
+    micro_recall: float | None = None
+    micro_f1: float | None = None
+    micro_far: float | None = None
+    micro_fa_per_1k_steps: float | None = None
+    micro_event_recall: float | None = None
+    detected_events: int | None = None
+    total_events: int | None = None
+    micro_event_precision: float | None = None
+    micro_fa_events_per_1k_steps: float | None = None
+    mean_detection_delay: float | None = None
+    median_detection_delay: float | None = None
+    macro_precision: float | None = None
+    macro_recall: float | None = None
+    macro_f1: float | None = None
+    macro_far: float | None = None
+    macro_event_recall: float | None = None
+    zero_detection_channel_count: int | None = None
+    high_far_channel_count: int | None = None
+
+
+class ThresholdSensitivitySectionSchema(BaseModel):
+    """Recorded threshold-sensitivity sweep aggregate results."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    source_artifact: str | None = None
+    entries: list[ThresholdSensitivityEntrySchema] = Field(default_factory=list)
+    unavailable_reason: str | None = None
+
+
+class AblationVariantSchema(BaseModel):
+    """Single multichannel ablation variant record (M1 or M2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    ablation_type: str
+    model_type: str
+    subset: str
+    feature_selection: str
+    n_selected_features: int
+    channel_agg: str
+    channel_agg_target: str | None = None
+    n_channels: int
+    micro_precision: float | None = None
+    micro_recall: float | None = None
+    micro_f1: float | None = None
+    micro_far: float | None = None
+    micro_event_recall: float | None = None
+    micro_event_precision: float | None = None
+    micro_fa_events_per_1k: float | None = None
+    micro_mean_delay: float | None = None
+    macro_f1: float | None = None
+    macro_event_recall: float | None = None
+
+
+class MultichannelAblationSectionSchema(BaseModel):
+    """Recorded M1/M2 multichannel ablation study results."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    source_artifacts: list[str] = Field(default_factory=list)
+    variants: list[AblationVariantSchema] = Field(default_factory=list)
+    unavailable_reason: str | None = None
+
+
+class ResearchArtifactsResponse(BaseModel):
+    """Read-only summary of recorded research artifacts under runs_root."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    leaderboard: LeaderboardSectionSchema
+    threshold_sensitivity: ThresholdSensitivitySectionSchema
+    multichannel_ablation: MultichannelAblationSectionSchema
+
+
+class RunChannelEvaluationSchema(BaseModel):
+    """Per-channel evaluation record extracted from a run's run_summary.json."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_id: str
+    spacecraft: str | None = None
+    test_length: int | None = None
+    n_train_windows: int | None = None
+    n_val_windows: int | None = None
+    n_test_windows: int | None = None
+    threshold: float | None = None
+    threshold_method: str | None = None
+    precision: float | None = None
+    recall: float | None = None
+    f1: float | None = None
+    false_alarm_rate: float | None = None
+    false_alarms_per_1k_steps: float | None = None
+    total_events: int | None = None
+    detected_events: int | None = None
+    event_recall: float | None = None
+    pred_events: int | None = None
+    false_alarm_events: int | None = None
+    event_precision: float | None = None
+    false_alarm_events_per_1k_steps: float | None = None
+    mean_detection_delay: float | None = None
+
+
+class RunChannelEvaluationResponse(BaseModel):
+    """Read-only per-channel evaluation breakdown for one saved experiment run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    model_type: str
+    dataset: RunDatasetMetadataSchema
+    window_config: WindowConfigSchema
+    threshold_config: dict[str, Any] | None = None
+    aggregate_metrics: dict[str, Any] | None = None
+    channels: list[RunChannelEvaluationSchema] = Field(default_factory=list)

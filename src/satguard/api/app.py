@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import csv
 import json
 import logging
 import os
@@ -17,6 +18,7 @@ import numpy as np
 
 from satguard import __version__
 from satguard.api.schemas import (
+    AblationVariantSchema,
     DatasetChannelSummarySchema,
     DatasetChannelsResponse,
     DatasetGroundTruthResponse,
@@ -27,6 +29,12 @@ from satguard.api.schemas import (
     InvestigateRequest,
     InvestigateResponse,
     InvestigationConfigSchema,
+    LeaderboardEntrySchema,
+    LeaderboardSectionSchema,
+    MultichannelAblationSectionSchema,
+    ResearchArtifactsResponse,
+    RunChannelEvaluationResponse,
+    RunChannelEvaluationSchema,
     RunDatasetMetadataSchema,
     RunMetadataResponse,
     RunsListResponse,
@@ -35,6 +43,8 @@ from satguard.api.schemas import (
     StreamReplayRequest,
     StreamReplayResponse,
     TelemetryUploadResponse,
+    ThresholdSensitivityEntrySchema,
+    ThresholdSensitivitySectionSchema,
     WindowConfigSchema,
 )
 from satguard.data.ingest import DataIngestionError, load_label_records
@@ -566,6 +576,343 @@ def _resolve_demo_scenario(
     )
 
 
+def _opt_float(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        parsed = float(value)
+        return parsed if np.isfinite(parsed) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _opt_int(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _read_research_artifacts(runs_root: Path) -> ResearchArtifactsResponse:
+    """Read recorded leaderboard, threshold-sensitivity, and ablation artifacts without model loading."""
+    root_resolved = runs_root.resolve()
+
+    # 1. Leaderboard
+    leaderboard = LeaderboardSectionSchema(
+        available=False,
+        unavailable_reason=(
+            "No leaderboard artifact found at artifacts/runs/leaderboard/leaderboard.json. "
+            "Generate it with: python -m satguard.evaluation.leaderboard"
+        ),
+    )
+    lb_path = (root_resolved / "leaderboard" / "leaderboard.json").resolve()
+    if lb_path.is_relative_to(root_resolved) and lb_path.is_file():
+        try:
+            lb_payload = json.loads(lb_path.read_text(encoding="utf-8"))
+            raw_entries = lb_payload.get("entries")
+            if isinstance(lb_payload, dict) and isinstance(raw_entries, list):
+                entries: list[LeaderboardEntrySchema] = []
+                for item in raw_entries:
+                    if not isinstance(item, dict):
+                        continue
+                    entries.append(
+                        LeaderboardEntrySchema(
+                            name=str(item.get("name", "")),
+                            benchmark=str(item.get("benchmark", "")),
+                            subset=str(item["subset"]) if item.get("subset") is not None else None,
+                            dataset_name=(
+                                str(item["dataset_name"])
+                                if item.get("dataset_name") is not None
+                                else None
+                            ),
+                            model_type=str(item.get("model_type", "")),
+                            run_dir=str(item["run_dir"]) if item.get("run_dir") is not None else None,
+                            notes=str(item["notes"]) if item.get("notes") is not None else None,
+                            n_channels=int(item.get("n_channels", 0)),
+                            excluded_channels=(
+                                [str(c) for c in item["excluded_channels"]]
+                                if isinstance(item.get("excluded_channels"), list)
+                                else None
+                            ),
+                            total_timesteps=_opt_int(item.get("total_timesteps")),
+                            total_events=_opt_int(item.get("total_events")),
+                            detected_events=_opt_int(item.get("detected_events")),
+                            val_fraction=_opt_float(item.get("val_fraction")),
+                            window_length=_opt_int(item.get("window_length")),
+                            stride=_opt_int(item.get("stride")),
+                            label_rule=(
+                                str(item["label_rule"])
+                                if item.get("label_rule") is not None
+                                else None
+                            ),
+                            threshold_method=(
+                                str(item["threshold_method"])
+                                if item.get("threshold_method") is not None
+                                else None
+                            ),
+                            threshold_rule=(
+                                str(item["threshold_rule"])
+                                if item.get("threshold_rule") is not None
+                                else None
+                            ),
+                            time_agg=(
+                                str(item["time_agg"]) if item.get("time_agg") is not None else None
+                            ),
+                            channel_agg=(
+                                str(item["channel_agg"])
+                                if item.get("channel_agg") is not None
+                                else None
+                            ),
+                            seed=_opt_int(item.get("seed")),
+                            micro_precision=_opt_float(item.get("micro_precision")),
+                            micro_recall=_opt_float(item.get("micro_recall")),
+                            micro_f1=_opt_float(item.get("micro_f1")),
+                            micro_far=_opt_float(item.get("micro_far")),
+                            micro_fa_per_1k_steps=_opt_float(item.get("micro_fa_per_1k_steps")),
+                            micro_event_recall=_opt_float(item.get("micro_event_recall")),
+                            micro_event_precision=_opt_float(item.get("micro_event_precision")),
+                            micro_fa_events_per_1k_steps=_opt_float(
+                                item.get("micro_fa_events_per_1k_steps")
+                            ),
+                            micro_mean_detection_delay=_opt_float(
+                                item.get("micro_mean_detection_delay")
+                            ),
+                            macro_precision=_opt_float(item.get("macro_precision")),
+                            macro_recall=_opt_float(item.get("macro_recall")),
+                            macro_f1=_opt_float(item.get("macro_f1")),
+                            macro_far=_opt_float(item.get("macro_far")),
+                            macro_event_recall=_opt_float(item.get("macro_event_recall")),
+                            zero_detection_channels=_opt_int(item.get("zero_detection_channels")),
+                            high_far_channels=_opt_int(item.get("high_far_channels")),
+                            protocol_compatible=(
+                                bool(item["protocol_compatible"])
+                                if item.get("protocol_compatible") is not None
+                                else None
+                            ),
+                            protocol_mismatches=[
+                                str(m) for m in (item.get("protocol_mismatches") or [])
+                            ],
+                            protocol_warnings=[
+                                str(w) for w in (item.get("protocol_warnings") or [])
+                            ],
+                            rank=_opt_int(item.get("rank")),
+                        )
+                    )
+                leaderboard = LeaderboardSectionSchema(
+                    available=len(entries) > 0,
+                    source_artifact="artifacts/runs/leaderboard/leaderboard.json",
+                    sort_by=(
+                        str(lb_payload["sort_by"])
+                        if lb_payload.get("sort_by") is not None
+                        else None
+                    ),
+                    strict_protocol=(
+                        bool(lb_payload["strict_protocol"])
+                        if lb_payload.get("strict_protocol") is not None
+                        else None
+                    ),
+                    protocol_compatibility=(
+                        lb_payload.get("protocol_compatibility")
+                        if isinstance(lb_payload.get("protocol_compatibility"), dict)
+                        else None
+                    ),
+                    entries=entries,
+                    unavailable_reason=None if entries else "Leaderboard artifact contains 0 entries.",
+                )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            logger.warning("Failed to parse leaderboard artifact: %s", exc)
+
+    # 2. Threshold Sensitivity
+    threshold_sensitivity = ThresholdSensitivitySectionSchema(
+        available=False,
+        unavailable_reason=(
+            "No threshold-sensitivity artifact found at "
+            "artifacts/runs/threshold_sensitivity/sensitivity_aggregate.csv. "
+            "Generate it with: python -m satguard.training.sensitivity --config configs/threshold_sensitivity.yaml"
+        ),
+    )
+    sens_path = (root_resolved / "threshold_sensitivity" / "sensitivity_aggregate.csv").resolve()
+    if sens_path.is_relative_to(root_resolved) and sens_path.is_file():
+        try:
+            with sens_path.open("r", encoding="utf-8", newline="") as handle:
+                reader = csv.DictReader(handle)
+                sens_entries: list[ThresholdSensitivityEntrySchema] = []
+                for row in reader:
+                    sens_entries.append(
+                        ThresholdSensitivityEntrySchema(
+                            run_name=str(row.get("run_name", "")),
+                            threshold_label=str(row.get("threshold_label", "")),
+                            threshold_method=str(row.get("threshold_method", "")),
+                            quantile=_opt_float(row.get("quantile")),
+                            std_multiplier=_opt_float(row.get("std_multiplier")),
+                            n_channels=int(row.get("n_channels") or 0),
+                            total_timesteps=_opt_int(row.get("total_timesteps")),
+                            micro_precision=_opt_float(row.get("micro_precision")),
+                            micro_recall=_opt_float(row.get("micro_recall")),
+                            micro_f1=_opt_float(row.get("micro_f1")),
+                            micro_far=_opt_float(row.get("micro_far")),
+                            micro_fa_per_1k_steps=_opt_float(row.get("micro_fa_per_1k_steps")),
+                            micro_event_recall=_opt_float(row.get("micro_event_recall")),
+                            detected_events=_opt_int(row.get("detected_events")),
+                            total_events=_opt_int(row.get("total_events")),
+                            micro_event_precision=_opt_float(row.get("micro_event_precision")),
+                            micro_fa_events_per_1k_steps=_opt_float(
+                                row.get("micro_fa_events_per_1k_steps")
+                            ),
+                            mean_detection_delay=_opt_float(row.get("mean_detection_delay")),
+                            median_detection_delay=_opt_float(row.get("median_detection_delay")),
+                            macro_precision=_opt_float(row.get("macro_precision")),
+                            macro_recall=_opt_float(row.get("macro_recall")),
+                            macro_f1=_opt_float(row.get("macro_f1")),
+                            macro_far=_opt_float(row.get("macro_far")),
+                            macro_event_recall=_opt_float(row.get("macro_event_recall")),
+                            zero_detection_channel_count=_opt_int(
+                                row.get("zero_detection_channel_count")
+                            ),
+                            high_far_channel_count=_opt_int(row.get("high_far_channel_count")),
+                        )
+                    )
+            if sens_entries:
+                threshold_sensitivity = ThresholdSensitivitySectionSchema(
+                    available=True,
+                    source_artifact="artifacts/runs/threshold_sensitivity/sensitivity_aggregate.csv",
+                    entries=sens_entries,
+                )
+        except (OSError, UnicodeDecodeError, csv.Error, TypeError, ValueError) as exc:
+            logger.warning("Failed to parse threshold sensitivity artifact: %s", exc)
+
+    # 3. Multichannel Ablation (Stage 1 + Stage 2)
+    ablation_sources: list[str] = []
+    ablation_variants: list[AblationVariantSchema] = []
+    seen_variants: set[str] = set()
+    for fname in ("ablation_summary_stage1.json", "ablation_summary.json"):
+        abl_path = (root_resolved / "multichannel_ablation" / fname).resolve()
+        if not abl_path.is_relative_to(root_resolved) or not abl_path.is_file():
+            continue
+        try:
+            abl_payload = json.loads(abl_path.read_text(encoding="utf-8"))
+            raw_variants = abl_payload.get("variants")
+            if not isinstance(abl_payload, dict) or not isinstance(raw_variants, list):
+                continue
+            ablation_sources.append(f"artifacts/runs/multichannel_ablation/{fname}")
+            for item in raw_variants:
+                if not isinstance(item, dict):
+                    continue
+                v_name = str(item.get("name", ""))
+                if not v_name or v_name in seen_variants:
+                    continue
+                seen_variants.add(v_name)
+                ablation_variants.append(
+                    AblationVariantSchema(
+                        name=v_name,
+                        ablation_type=str(item.get("ablation_type", "")),
+                        model_type=str(item.get("model_type", "")),
+                        subset=str(item.get("subset", "")),
+                        feature_selection=str(item.get("feature_selection", "")),
+                        n_selected_features=int(item.get("n_selected_features", 0)),
+                        channel_agg=str(item.get("channel_agg", "")),
+                        channel_agg_target=(
+                            str(item["channel_agg_target"])
+                            if item.get("channel_agg_target") is not None
+                            else None
+                        ),
+                        n_channels=int(item.get("n_channels", 0)),
+                        micro_precision=_opt_float(item.get("micro_precision")),
+                        micro_recall=_opt_float(item.get("micro_recall")),
+                        micro_f1=_opt_float(item.get("micro_f1")),
+                        micro_far=_opt_float(item.get("micro_far")),
+                        micro_event_recall=_opt_float(item.get("micro_event_recall")),
+                        micro_event_precision=_opt_float(item.get("micro_event_precision")),
+                        micro_fa_events_per_1k=_opt_float(item.get("micro_fa_events_per_1k")),
+                        micro_mean_delay=_opt_float(item.get("micro_mean_delay")),
+                        macro_f1=_opt_float(item.get("macro_f1")),
+                        macro_event_recall=_opt_float(item.get("macro_event_recall")),
+                    )
+                )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            logger.warning("Failed to parse ablation artifact %s: %s", fname, exc)
+
+    if ablation_variants:
+        multichannel_ablation = MultichannelAblationSectionSchema(
+            available=True,
+            source_artifacts=ablation_sources,
+            variants=ablation_variants,
+        )
+    else:
+        multichannel_ablation = MultichannelAblationSectionSchema(
+            available=False,
+            unavailable_reason=(
+                "No multichannel ablation summary found under artifacts/runs/multichannel_ablation/. "
+                "Generate it with: python -m satguard.training.ablation --config configs/multichannel_ablation.yaml"
+            ),
+        )
+
+    return ResearchArtifactsResponse(
+        leaderboard=leaderboard,
+        threshold_sensitivity=threshold_sensitivity,
+        multichannel_ablation=multichannel_ablation,
+    )
+
+
+def _read_run_channel_evaluation(runs_root: Path, run_id: str) -> RunChannelEvaluationResponse:
+    """Read per-channel evaluation metrics for one run from run_summary.json."""
+    meta = _read_run_metadata(runs_root, run_id)
+    _, run_dir = _resolve_run_dir(runs_root, run_id)
+    summary_path = run_dir / "run_summary.json"
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    raw_channels = payload.get("channels") or []
+
+    channel_rows: list[RunChannelEvaluationSchema] = []
+    for rec in raw_channels:
+        if not isinstance(rec, dict) or rec.get("channel_id") is None:
+            continue
+        thresh = rec.get("threshold") if isinstance(rec.get("threshold"), dict) else {}
+        ev = rec.get("evaluation") if isinstance(rec.get("evaluation"), dict) else {}
+        channel_rows.append(
+            RunChannelEvaluationSchema(
+                channel_id=str(rec["channel_id"]),
+                spacecraft=str(rec["spacecraft"]) if rec.get("spacecraft") is not None else None,
+                test_length=_opt_int(rec.get("test_length")),
+                n_train_windows=_opt_int(rec.get("n_train_windows")),
+                n_val_windows=_opt_int(rec.get("n_val_windows")),
+                n_test_windows=_opt_int(rec.get("n_test_windows")),
+                threshold=_opt_float(thresh.get("threshold")),
+                threshold_method=(
+                    str(thresh["method"]) if thresh.get("method") is not None else None
+                ),
+                precision=_opt_float(ev.get("precision")),
+                recall=_opt_float(ev.get("recall")),
+                f1=_opt_float(ev.get("f1")),
+                false_alarm_rate=_opt_float(ev.get("false_alarm_rate")),
+                false_alarms_per_1k_steps=_opt_float(ev.get("false_alarms_per_1k_steps")),
+                total_events=_opt_int(ev.get("total_events")),
+                detected_events=_opt_int(ev.get("detected_events")),
+                event_recall=_opt_float(ev.get("event_recall")),
+                pred_events=_opt_int(ev.get("pred_events")),
+                false_alarm_events=_opt_int(ev.get("false_alarm_events")),
+                event_precision=_opt_float(ev.get("event_precision")),
+                false_alarm_events_per_1k_steps=_opt_float(
+                    ev.get("false_alarm_events_per_1k_steps")
+                ),
+                mean_detection_delay=_opt_float(ev.get("mean_detection_delay")),
+            )
+        )
+
+    return RunChannelEvaluationResponse(
+        run_id=meta.run_id,
+        model_type=meta.model_type,
+        dataset=meta.dataset,
+        window_config=meta.window_config,
+        threshold_config=meta.threshold_config,
+        aggregate_metrics=meta.evaluation_summary,
+        channels=channel_rows,
+    )
+
+
 def create_app(
     runs_root: str | Path | None = None,
     *,
@@ -765,6 +1112,18 @@ def create_app(
         """Return frontend-relevant metadata for a single saved experiment run."""
         root: Path = request.app.state.runs_root
         return _read_run_metadata(root, run_id)
+
+    @application.get("/runs/{run_id}/evaluation", response_model=RunChannelEvaluationResponse)
+    def get_run_evaluation(run_id: str, request: Request) -> RunChannelEvaluationResponse:
+        """Return per-channel evaluation metrics for a single saved experiment run."""
+        root: Path = request.app.state.runs_root
+        return _read_run_channel_evaluation(root, run_id)
+
+    @application.get("/research/artifacts", response_model=ResearchArtifactsResponse)
+    def get_research_artifacts(request: Request) -> ResearchArtifactsResponse:
+        """Return recorded leaderboard, threshold sensitivity, and ablation summaries."""
+        root: Path = request.app.state.runs_root
+        return _read_research_artifacts(root)
 
     @application.post("/telemetry/upload", response_model=TelemetryUploadResponse)
     async def upload_telemetry(

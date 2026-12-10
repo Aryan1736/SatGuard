@@ -39,14 +39,13 @@ The default journey should not require training, editing YAML, selecting thresho
 
 Never imply that an arbitrary CSV is compatible until the actual upload parser and model artifact constraints have been checked.
 
-## 4. Researcher journey
+## 4. Researcher journey (Implemented in `/research`)
 
-1. Open Research & Models.
-2. Select a dataset, experiment run, model, and channel from the available verified metadata.
-3. Inspect model configurations and evaluation protocol.
-4. Compare point-level and event-level metrics, false-alarm burden, and detection delay.
-5. Inspect feature ablations, threshold sensitivity, and per-channel behavior when records exist.
-6. Open the associated telemetry and investigation evidence.
+1. Open **Research & Models** (`/research`).
+2. Review the Research Overview, 5-model catalog (`RobustZScoreBaseline`, `EWMABaseline`, `IsolationForestBaseline`, `ReconstructionAutoencoder`, `ForecastingCNN`), and dataset catalog (`SMAP`, `MSL`, `Synthetic Demo`).
+3. Browse and filter discovered runs (`GET /runs`) and jump directly to `/runs?run=...` or `/telemetry?run=...&channel=...`.
+4. Compare benchmark metrics separately for `SMAP` and `MSL` (`GET /research/artifacts`), inspecting protocol compatibility notices, pointwise vs. event-level metrics, false-alarm burden, detection delay, and explicit unavailable notices for uncomputed Point-Adjusted and ROC-AUC/PR-AUC metrics.
+5. Inspect per-channel evaluation (`GET /runs/{run_id}/evaluation`), validation-selected threshold sensitivity (`E1`/`E3`), M1/M2 multichannel ablations, and toggle **Research Mode** for split, scaling, and comparability caveats.
 
 Do not synthesize missing experiment records. If data is unavailable, say so.
 

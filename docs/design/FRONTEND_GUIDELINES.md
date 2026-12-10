@@ -103,7 +103,7 @@ Add or update component/workflow tests. Perform browser QA for layout and intera
   - `variant="landing"` wraps `/` with `LandingNavbar` (rectangular `DESIGN.md` nav tiles), full-bleed editorial sections, and `SiteFooter`.
   - `variant="workspace"` wraps `/demo`, `/overview`, `/runs`, `/telemetry`, and `*` (`NotFoundPage`) with a `56px` sticky header (brand, API status badge, Refresh action, mobile/tablet drawer toggle), a `236px` left sidebar (desktop) / slide-out drawer (`< 1024px`), and `SiteFooter`. `StarfieldCanvas` is retired from operational workspace pages.
 - **Navigation Architecture:**
-  - **Primary:** `Home` (`/`), `Mission Overview` (`/overview`), `Analyze Telemetry` (`/telemetry`), `Experiment Runs` (`/runs`).
+  - **Primary:** `Home` (`/`), `Mission Overview` (`/overview`), `Analyze Telemetry` (`/telemetry`), `Experiment Runs` (`/runs`), `Research & Models` (`/research`).
   - **Secondary:** `Demo Mode` (`/demo`), `How SatGuard Works` (`/#telemetry-primer`).
 - **Consolidated Tokens (`frontend/src/styles/tokens.css`, `global.css`):** Canonical CSS custom properties aligned with `DESIGN.md` (`--bg-canvas`, `--bg-surface`, `--bg-surface-elevated`, `--border-*`, `--text-*`, `--accent-primary: #f25c38`, semantic status and chart tokens, spacing, radii, typography, and `prefers-reduced-motion` rules), with `--sg-*` aliases mapped to canonical tokens.
 - **Reusable UI Primitives (`frontend/src/components/ui/`):** `Button` / `LinkButton`, `PageHeader`, `Panel`, `StatusBadge`, and `StateNotice`.
