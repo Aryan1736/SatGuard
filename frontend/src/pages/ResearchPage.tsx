@@ -45,6 +45,9 @@ export function ResearchPage({ health }: ResearchPageProps) {
   const [artifactsError, setArtifactsError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
 
+  const effectiveArtifactsLoading =
+    health.status === "loading" || artifactsLoading;
+
   const reloadAll = useCallback(() => {
     health.retry();
     setReloadNonce((n) => n + 1);
@@ -102,7 +105,7 @@ export function ResearchPage({ health }: ResearchPageProps) {
             <Button
               size="sm"
               onClick={reloadAll}
-              disabled={artifactsLoading}
+              disabled={effectiveArtifactsLoading}
             >
               Refresh Evidence
             </Button>
@@ -170,7 +173,7 @@ export function ResearchPage({ health }: ResearchPageProps) {
       <div id="evaluation-comparison">
         <EvaluationComparisonSection
           leaderboard={artifacts?.leaderboard ?? null}
-          loading={artifactsLoading}
+          loading={effectiveArtifactsLoading}
           errorMessage={artifactsError}
         />
       </div>
@@ -182,7 +185,7 @@ export function ResearchPage({ health }: ResearchPageProps) {
       <div id="threshold-sensitivity">
         <ThresholdSensitivitySection
           sensitivity={artifacts?.threshold_sensitivity ?? null}
-          loading={artifactsLoading}
+          loading={effectiveArtifactsLoading}
           errorMessage={artifactsError}
         />
       </div>
@@ -190,7 +193,7 @@ export function ResearchPage({ health }: ResearchPageProps) {
       <div id="ablation-studies">
         <AblationStudiesSection
           ablation={artifacts?.multichannel_ablation ?? null}
-          loading={artifactsLoading}
+          loading={effectiveArtifactsLoading}
           errorMessage={artifactsError}
         />
       </div>
