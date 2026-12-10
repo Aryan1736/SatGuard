@@ -1,0 +1,204 @@
+# SatGuard 2.0 — Implementation Roadmap
+
+**Status:** Agreed product roadmap; implementation has not started unless a phase is explicitly marked complete in a later update.
+
+This roadmap governs the product and frontend redesign. Existing ML research phases and technical feature status remain tracked in the root `FEATURES.md` and `EXPERIMENTS.md`.
+
+## Working method
+
+- Work in the listed order.
+- Use one focused feature branch per implementation phase.
+- Give Antigravity one bounded task at a time, with explicit acceptance criteria.
+- Inspect existing code before editing; reuse working functionality and preserve API contracts.
+- Run relevant automated tests, builds, and browser QA before declaring a phase complete.
+- Review the diff and update documentation/status before committing.
+- Do not commit, push, merge, create branches, or install dependencies unless the developer explicitly asks.
+- Finish and review the current phase before beginning the next phase.
+
+## Phase 1 — Repository audit and documentation foundation (`Complete`)
+
+**Branch:** `docs/satguard-2.0-foundation` (suggested)
+
+### Scope
+
+- Reconcile README, FEATURES, ARCHITECTURE, DESIGN, and API documentation against the current implementation.
+- Identify outdated endpoint descriptions and stale status statements.
+- Map existing frontend routes, page responsibilities, shared components, API client, and styles.
+- Identify component boundaries and large/high-coupling components that need later decomposition.
+- Establish the SatGuard 2.0 product vision, navigation, user journeys, design principles, and acceptance criteria.
+- Create and maintain the `/docs` documentation hub.
+
+### Deliverables
+
+- `docs/README.md`
+- `docs/PRODUCT_VISION.md`
+- `docs/SATGUARD_2.0_ROADMAP.md`
+- `docs/USER_WORKFLOWS.md`
+- `docs/FRONTEND_GUIDELINES.md`
+- `docs/ANTIGRAVITY_PLAYBOOK.md`
+- `docs/API_REFERENCE.md`
+- Updated root `AGENTS.md` and root `README.md` links, with existing technical specs retained.
+- An audit report documenting discrepancies and decisions; do not silently rewrite uncertain technical claims.
+
+### Exit criteria
+
+- A new contributor can find the product and technical documentation from the README.
+- Agent instructions clearly explain which documents govern which decisions.
+- Current routes and API endpoints are verified from source code.
+- Existing features are not accidentally marked complete or removed.
+- No application behavior is changed in this documentation-only phase.
+
+## Phase 2 — Demo Mode and onboarding
+
+**Branch:** `feat/demo-mode-onboarding`
+
+### Scope
+
+- Bundle or reproducibly generate one verified demo scenario.
+- Add a guided first-time experience and an obvious Demo Mode entry point.
+- Make the application useful without model training or manual dataset setup.
+- Add understandable empty, loading, unavailable-artifact, invalid-input, and API-error states.
+- Label benchmark, user-provided, synthetic, and simulated data accurately.
+
+### Constraints
+
+- Demo inference must use a compatible, verified model artifact if described as ML inference.
+- Never hardcode fabricated predictions or evaluation metrics as actual model results.
+- If data is synthetic/simulated, state that visibly in the UI and report.
+- Do not change model evaluation or research protocols to make the demo look better.
+
+### Exit criteria
+
+- A first-time user can enter Demo Mode and complete the documented example flow.
+- Demo prerequisites and data provenance are visible.
+- Missing artifacts and backend failures produce actionable messages rather than blank screens or stack traces.
+- Demo functionality is covered by tests.
+
+## Phase 3 — Frontend design system and navigation
+
+**Branch:** `feat/frontend-redesign-shell`
+
+### Scope
+
+- Establish a coherent visual system based on SatGuard's deep-space / mission-control identity.
+- Redesign the application shell, navigation, page hierarchy, and responsive behavior.
+- Build reusable patterns for cards, tables, dialogs, status indicators, empty states, and chart containers.
+- Reduce duplicated navigation and inconsistent page-specific styling.
+
+### Exit criteria
+
+- Navigation reflects user goals rather than backend implementation details.
+- Shared components use consistent tokens and interaction patterns.
+- Layouts are usable at desktop, tablet, and mobile widths.
+- Keyboard focus, contrast, labels, and semantic controls are addressed.
+- Existing routes and API behavior remain functional.
+
+## Phase 4 — Analyze Telemetry workflow
+
+**Branch:** `feat/telemetry-analysis-workflow`
+
+### Scope
+
+- Decompose the existing telemetry page into focused components and hooks.
+- Implement a guided workflow: data source → configuration → execution → results.
+- Separate beginner defaults from optional advanced controls.
+- Improve upload guidance, validation, and error recovery.
+
+### Exit criteria
+
+- Users can complete the primary workflow without seeing every control at once.
+- Advanced settings remain available but are not required for the default path.
+- Existing scoring, upload, run selection, and comparison behavior is preserved where applicable.
+- Component tests and workflow-level tests cover the primary path and failure cases.
+
+## Phase 5 — Results and anomaly investigation
+
+**Branch:** `feat/anomaly-investigation-ui`
+
+### Scope
+
+- Present a concise results summary.
+- Improve interactive telemetry and score visualizations.
+- Highlight detected intervals distinctly from ground-truth intervals.
+- Provide an understandable investigation panel.
+- Show channel-level evidence where the API/model supports it.
+- Add useful export functionality for human-readable and/or machine-readable results.
+
+### Exit criteria
+
+- Users can identify what was flagged, when, and why the model considered it unusual.
+- Predictions and labels are visually distinguishable.
+- False positives and missed anomalies are not hidden where evaluation context is shown.
+- No UI copy implies a proven fault or root-cause diagnosis.
+
+## Phase 6 — Research & Models
+
+**Branch:** `feat/research-dashboard`
+
+### Scope
+
+- Model leaderboard and comparison.
+- Dataset comparison (including SMAP/MSL where verified data exists).
+- Evaluation charts and metric definitions.
+- Feature ablation results.
+- Threshold sensitivity and per-channel performance.
+
+### Exit criteria
+
+- All displayed results are sourced from actual experiment records/reports.
+- Comparisons identify dataset, split, threshold method, and relevant configuration.
+- Metrics are explained and not reduced to an unqualified single winner.
+- The UI distinguishes missing results from zero-valued results.
+
+## Phase 7 — Complete installation and release
+
+**Branch:** `feat/one-command-setup`
+
+### Scope
+
+- Add a frontend Docker service alongside the existing FastAPI service.
+- Complete Docker Compose for the full application.
+- Include or generate verified demo data and required artifacts.
+- Add service health checks and clear startup validation.
+- Add a Windows-friendly launcher as an optional convenience.
+- Test from a clean clone/environment.
+- Complete beginner setup docs, advanced research setup docs, and a demo video.
+
+### Target experience
+
+```bash
+docker compose up --build
+```
+
+Then open the documented local URL in a browser. The final URL, ports, and prerequisites must be confirmed from the implemented Compose configuration; do not assume them in advance.
+
+### Exit criteria
+
+- A clean clone can build and start the complete application using the documented path.
+- Frontend-to-API communication works in the container network.
+- Health checks report meaningful service readiness.
+- Demo Mode works without a manual training step.
+- Setup instructions have been followed successfully by someone other than the primary developer, if feasible.
+
+## Cross-phase quality gates
+
+Every phase must:
+
+1. Preserve the existing API and research contracts unless a change is explicitly approved.
+2. Include tests for new behavior and regression tests for affected behavior.
+3. Pass relevant frontend tests, typecheck, build, and backend tests.
+4. Include browser QA at representative desktop, tablet, and mobile viewports for UI changes.
+5. Avoid unrelated refactoring and unrequested dependencies.
+6. Update the relevant docs and this roadmap's status only after verification.
+7. Report commands run, actual outcomes, skipped checks, and known limitations.
+
+## Status tracking
+
+Use these labels when updating this document:
+
+- `Not started`
+- `In progress`
+- `Blocked`
+- `Complete`
+
+Do not mark a phase complete merely because code was written. Its exit criteria and quality gates must be satisfied.

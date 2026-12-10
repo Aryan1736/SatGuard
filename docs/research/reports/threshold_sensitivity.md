@@ -2,7 +2,7 @@
 
 **Date:** `2026-12-03`  
 **Branch:** `feat/threshold-sensitivity-analysis`  
-**Stage:** Optional Enhancement ([FEATURES.md](../FEATURES.md)) / Sensitivity Analysis ([EXPERIMENTS.md](../EXPERIMENTS.md))  
+**Stage:** Optional Enhancement ([FEATURES.md](../../project/FEATURES.md)) / Sensitivity Analysis ([EXPERIMENTS.md](../EXPERIMENTS.md))  
 **Scope:** Validation-only threshold sensitivity sweep over saved `E1` (`RobustZScoreBaseline`) and `E3` (`ReconstructionAutoencoder`, `time_agg=mean`) artifacts on the `52` eligible NASA SMAP channels (`D-12` excluded).
 
 ---
