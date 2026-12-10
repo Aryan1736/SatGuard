@@ -85,8 +85,13 @@ Once the repository has its environment and scripts configured, use the correspo
 For the React frontend under `frontend/`, use:
 
 - `npm install` to install Node dependencies;
-- `npm run dev` to start the Vite dev server (proxies `/api/*` to `http://localhost:8000` by default; `SATGUARD_CORS_ORIGINS` also allows `http://localhost:5173` directly);
+- `npm run dev` to start the Vite dev server (proxies `/api/*` to `http://localhost:8000` by default; `SATGUARD_CORS_ORIGINS` also allows `http://localhost:5173` and `http://localhost:3000`);
 - `npm run typecheck` (`tsc -b --noEmit`), `npm test` (`vitest run`), and `npm run build` (`vite build`) to verify TypeScript types, unit/UI tests, and production bundling.
+
+For the full-stack containerized setup, use:
+
+- `docker compose up --build` to build and start both `api` (FastAPI on `:8000`, auto-seeding `synthetic_demo` when absent) and `frontend` (Nginx-served React app on `:3000` proxying `/api/*` to `http://api:8000`);
+- `docker compose down` to stop services (or `docker compose down -v` to reset persistent `satguard_artifacts` and `satguard_data` volumes).
 
 If a command is not configured, do not claim it was run. Report the exact command attempted and its result. Keep core data processing, training, evaluation, and inference runnable on a CPU-capable laptop where practical.
 

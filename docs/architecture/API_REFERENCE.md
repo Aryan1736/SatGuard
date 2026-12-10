@@ -2,7 +2,7 @@
 
 This is a navigation-level reference for the FastAPI endpoints present in the repository snapshot. The implementation in `src/satguard/api/app.py` and request/response definitions in `src/satguard/api/schemas.py` are authoritative. Always inspect those files before changing an endpoint or documenting field-level contracts.
 
-Base URL in local development is controlled by the frontend environment configuration. Do not hardcode a deployment URL in components.
+Base URL in local development and Docker Compose is controlled by the frontend environment configuration (`VITE_API_BASE_URL`, defaulting to `/api`, which is proxied to `http://localhost:8000` in Vite dev and `http://api:8000` in Docker Compose Nginx). Do not hardcode a deployment URL in components.
 
 ## Endpoints
 

@@ -185,9 +185,16 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Metrics are explained and not reduced to an unqualified single winner.
 - The UI distinguishes missing results from zero-valued results.
 
-## Phase 7 — Complete installation and release
+## Phase 7 — Complete installation and release (`Complete`)
 
 **Branch:** `feat/one-command-setup`
+
+### Implementation notes (`2026-12-10`)
+
+- Completed full-stack Docker Compose setup (`docker-compose.yml`, `Dockerfile`, `scripts/docker-entrypoint.sh`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `.dockerignore`, `.env.example`, and optional `scripts/start-satguard.ps1`) serving the Nginx-proxied React frontend at `http://localhost:3000` and FastAPI backend at `:8000` with named persistent volumes (`satguard_artifacts`, `satguard_data`) and health checks.
+- Ensured reproducible Demo Mode on clean checkouts by pre-seeding `synthetic_demo` (`SYN-1`, `seed=42`, `RobustZScoreBaseline`) during image build and auto-seeding at container startup when missing, while preserving NASA SMAP `P-1` preference when genuine NASA data/artifacts are mounted.
+- Added `tests/test_demo_reproducibility.py`, GitHub Actions CI (`.github/workflows/ci.yml`), and rewrote `README.md` alongside updates to `docs/getting-started/DEVELOPMENT.md`, `docs/architecture/ARCHITECTURE.md`, and `docs/architecture/API_REFERENCE.md`.
+- Verified with `.venv\Scripts\python.exe -m pytest -q` (`136 passed, 2 skipped`), `npm run typecheck`, `npm test` (`69 passed`), `npm run build`, `docker compose config --quiet`, and live Browser QA across `1440×900`, `768×1024`, and `390×844` (Note: `docker compose up --build` could not be executed locally because the Docker Desktop daemon was not running in this environment).
 
 ### Scope
 

@@ -3,18 +3,49 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["uvicorn", "satguard.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "8000:8000"
+      - "${SATGUARD_API_PORT:-8000}:8000"
     environment:
-      SATGUARD_RUNS_ROOT: /app/artifacts/runs
-      SATGUARD_DATA_ROOT: /app/data/raw/smap_msl
+      SATGUARD_RUNS_ROOT: ${SATGUARD_RUNS_ROOT:-/app/artifacts/runs}
+      SATGUARD_DATA_ROOT: ${SATGUARD_DATA_ROOT:-/app/data/raw/smap_msl}
+      SATGUARD_MANIFEST_PATH: ${SATGUARD_MANIFEST_PATH:-/app/data/processed/smap_msl_manifest.json}
+      SATGUARD_CORS_ORIGINS: ${SATGUARD_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000}
     volumes:
-      - ./artifacts:/app/artifacts:ro
-      - ./data:/app/data:ro
+      - ${SATGUARD_ARTIFACTS_VOLUME:-satguard_artifacts}:/app/artifacts
+      - ${SATGUARD_DATA_VOLUME:-satguard_data}:/app/data:ro
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
-      interval: 30s
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, urllib.request; data = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()); assert data.get('status') == 'ok'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    ports:
+      - "${SATGUARD_FRONTEND_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  satguard_artifacts:
+  satguard_data:
