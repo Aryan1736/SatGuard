@@ -685,51 +685,33 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
             <AnalysisSummary
               score={scoreState.data}
               telemetrySource={telemetrySource}
+              datasetLabel={
+                channelsList.find((ch) => ch.channel_id === selectedChannelId)
+                  ?.spacecraft ?? null
+              }
+              groundTruthAvailable={
+                telemetrySource === "dataset" &&
+                groundTruthState.status === "ready" &&
+                groundTruthState.data.available
+              }
+              groundTruthIntervals={
+                telemetrySource === "dataset" &&
+                groundTruthState.status === "ready" &&
+                groundTruthState.data.available
+                  ? groundTruthState.data.intervals
+                  : []
+              }
+              groundTruthUnavailableReason={
+                telemetrySource === "dataset" &&
+                groundTruthState.status === "ready" &&
+                !groundTruthState.data.available
+                  ? groundTruthState.data.reason
+                  : null
+              }
+              runMetadata={
+                runMetaState.status === "ready" ? runMetaState.data : null
+              }
             />
-
-            <section className="ov-summary-grid" aria-label="Scoring summary">
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Model Type</span>
-                <span className="ov-summary-value mono">
-                  {scoreState.data.model_type}
-                </span>
-                <span className="ov-summary-meta mono">
-                  {scoreState.data.run_id} / {scoreState.data.channel_id}
-                </span>
-              </div>
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Saved Threshold</span>
-                <span className="ov-summary-value mono">
-                  {scoreState.data.threshold.toFixed(4)}
-                </span>
-                <span className="ov-summary-meta mono">
-                  Method: {scoreState.data.threshold_method}
-                </span>
-              </div>
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Model-Detected Intervals</span>
-                <span className="ov-summary-value mono">
-                  {scoreState.data.intervals.length}
-                </span>
-                <span className="ov-summary-meta mono">
-                  {scoreState.data.n_timesteps} steps ·{" "}
-                  {scoreState.data.n_windows} windows
-                </span>
-              </div>
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Ground-Truth Intervals</span>
-                <span className="ov-summary-value mono">
-                  {groundTruthState.status === "ready"
-                    ? groundTruthState.data.available
-                      ? groundTruthState.data.intervals.length
-                      : "Unavailable"
-                    : "—"}
-                </span>
-                <span className="ov-summary-meta">
-                  Reference labels only (not model detections)
-                </span>
-              </div>
-            </section>
 
             <section className="card" aria-labelledby="timeline-heading">
               <div className="card-header">
@@ -771,6 +753,12 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                 }
                 telemetrySeriesList={telemetrySeriesList}
                 normalizeTelemetry={normalizeTelemetry}
+                selectedIntervalIndex={
+                  investigationOrigin === "score"
+                    ? investigationState.intervalIndex
+                    : null
+                }
+                onSelectInterval={(idx) => void runInvestigation(idx, "score")}
               />
             </section>
 
@@ -779,6 +767,19 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                 score={scoreState.data}
                 title={`Model-Detected Intervals (${scoreState.data.intervals.length})`}
                 featureNames={activeTelemetryMatrix?.feature_names}
+                groundTruthIntervals={
+                  telemetrySource === "dataset" &&
+                  groundTruthState.status === "ready" &&
+                  groundTruthState.data.available
+                    ? groundTruthState.data.intervals
+                    : []
+                }
+                groundTruthAvailable={
+                  telemetrySource === "dataset"
+                    ? groundTruthState.status === "ready" &&
+                      groundTruthState.data.available
+                    : undefined
+                }
                 selectedIntervalIndex={
                   investigationOrigin === "score"
                     ? investigationState.intervalIndex
@@ -822,20 +823,42 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                           <th>Range</th>
                           <th>Steps</th>
                           <th>Anomaly Class</th>
+                          <th>Detection Coverage</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {groundTruthState.data.intervals.map((gt, idx) => (
-                          <tr key={`${gt.start_idx}-${gt.end_idx}-${idx}`}>
-                            <td className="mono">
-                              [{gt.start_idx}, {gt.end_idx}]
-                            </td>
-                            <td className="mono">
-                              {gt.end_idx - gt.start_idx + 1}
-                            </td>
-                            <td className="mono">{gt.anomaly_class ?? "—"}</td>
-                          </tr>
-                        ))}
+                        {groundTruthState.data.intervals.map((gt, idx) => {
+                          const hasDetectionOverlap =
+                            scoreState.data.intervals.some(
+                              (iv) =>
+                                iv.start_idx <= gt.end_idx &&
+                                iv.end_idx >= gt.start_idx
+                            );
+                          return (
+                            <tr key={`${gt.start_idx}-${gt.end_idx}-${idx}`}>
+                              <td className="mono">
+                                [{gt.start_idx}, {gt.end_idx}]
+                              </td>
+                              <td className="mono">
+                                {gt.end_idx - gt.start_idx + 1}
+                              </td>
+                              <td className="mono">{gt.anomaly_class ?? "—"}</td>
+                              <td>
+                                <span
+                                  className={`badge mono ${
+                                    hasDetectionOverlap
+                                      ? "badge--gt"
+                                      : "badge--warning"
+                                  }`}
+                                >
+                                  {hasDetectionOverlap
+                                    ? "Overlapped"
+                                    : "Missed"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -851,6 +874,22 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
           <IntervalInvestigationPanel
             panelRef={investigationPanelRef}
             state={investigationState}
+            totalIntervals={
+              investigationOrigin === "replay"
+                ? replayState.status === "ready"
+                  ? replayState.data.finalized_intervals.length
+                  : undefined
+                : scoreState.status === "ready"
+                  ? scoreState.data.intervals.length
+                  : undefined
+            }
+            channelGroundTruthIntervals={
+              telemetrySource === "dataset" &&
+              groundTruthState.status === "ready" &&
+              groundTruthState.data.available
+                ? groundTruthState.data.intervals
+                : undefined
+            }
             contextBeforeSteps={contextBeforeSteps}
             contextAfterSteps={contextAfterSteps}
             topKChannels={topKChannels}
@@ -860,6 +899,9 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
             }
             selectedFeatures={selectedFeatures}
             onToggleFeatureIndex={toggleFeature}
+            onSelectInterval={(idx) =>
+              void runInvestigation(idx, investigationOrigin ?? "score")
+            }
             onChangeContextBefore={setContextBeforeSteps}
             onChangeContextAfter={setContextAfterSteps}
             onChangeTopK={setTopKChannels}

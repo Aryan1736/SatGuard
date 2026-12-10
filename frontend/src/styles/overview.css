@@ -71,6 +71,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .ov-kv-label {
@@ -87,11 +88,13 @@
   letter-spacing: -0.02em;
   color: var(--sg-secondary);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .ov-summary-meta {
   font-size: 12.5px;
   color: var(--sg-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 /* Cards & Controls inside .ts-overview-main */
@@ -113,6 +116,8 @@
   border: 1px solid var(--sg-border-subtle);
   border-radius: 2px;
   padding: 22px 24px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ts-overview-main .card-title {
@@ -260,7 +265,7 @@
   }
 
   .ov-bottom-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ov-header-meta {
@@ -274,7 +279,7 @@
   }
 
   .ov-summary-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ts-overview-main .card {

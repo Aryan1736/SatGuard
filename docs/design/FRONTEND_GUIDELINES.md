@@ -117,3 +117,13 @@ Add or update component/workflow tests. Perform browser QA for layout and intera
 - **Workflow Components (`frontend/src/components/telemetry/`):**
   - `DataSourceSelector.tsx`, `DatasetChannelSelector.tsx`, `RunSelector.tsx`, `TelemetryUploadPanel.tsx`, `AnalysisConfiguration.tsx`, `AdvancedOptions.tsx`, and `AnalysisSummary.tsx`.
 - **Page Orchestrator (`frontend/src/pages/TelemetryPage.tsx`):** Synchronizes `?run=`, `?runB=`, and `?channel=` URL parameters and composes the guided workflow with the existing results, comparison, replay, and investigation views.
+
+## 11. Results & anomaly investigation (Phase 5)
+
+- **Overlap & Summary Utilities (`frontend/src/utils/intervalOverlap.ts`):** Pure helpers (`computeScoreSummaryStats`, `computeIntervalGroundTruthSummary`, `computeChannelGroundTruthBreakdown`) matching backend `detection_delay_steps` and IoU overlap semantics without inventing metrics.
+- **Results & Investigation Components (`frontend/src/components/telemetry/`):**
+  - `AnalysisSummary.tsx`: Structured completion summary, zero-detection state, score vs. threshold summary, ground-truth coverage, and optional run-level benchmark strip.
+  - `ScoreTimelineChart.tsx`: Interactive hover readout, `indexOffset` alignment for context windows, and synchronized interval band selection (`selectedIntervalIndex`, `onSelectInterval`).
+  - `IntervalsTableCard.tsx`: Displays ground-truth overlap, detection delay, top contributing channels, and CSV/JSON exports.
+  - `IntervalInvestigationPanel.tsx`: Structured Interval Overview, Ranked Channel Evidence, aligned Bounded Telemetry Context Window, Ground-Truth Overlap, and `Previous Interval` / `Next Interval` navigation.
+  - `StreamReplayPlayer.tsx` & `RunComparisonView.tsx`: Step scrubber + completion banner for simulated chronological replay, and side-by-side comparison table with ground-truth breakdown and non-equivalence disclaimer.

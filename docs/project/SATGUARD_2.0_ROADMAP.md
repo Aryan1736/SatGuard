@@ -131,9 +131,18 @@ This roadmap governs the product and frontend redesign. Existing ML research pha
 - Existing scoring, upload, run selection, and comparison behavior is preserved where applicable.
 - Component tests and workflow-level tests cover the primary path and failure cases.
 
-## Phase 5 — Results and anomaly investigation
+## Phase 5 — Results and anomaly investigation (`Complete`)
 
 **Branch:** `feat/anomaly-investigation-ui`
+
+### Implementation notes (`2026-12-10`)
+
+- Redesigned the results overview (`AnalysisSummary.tsx`) to present dataset/channel context, model/run provenance, detected interval and anomalous-timestep counts, peak/mean score vs. saved threshold, ground-truth reference breakdown (including missed ground-truth intervals and explicit unavailable/not-applicable states), and optional run-level benchmark context from `run_summary.json`. Zero detections are presented as a valid `Within Threshold` outcome.
+- Enhanced `ScoreTimelineChart.tsx` with interactive hover timestep score readouts, crosshair tracking, `indexOffset` support for true sample index alignment in context windows, and clickable/keyboard-accessible detected interval bands synchronized with `IntervalsTableCard.tsx` and `IntervalInvestigationPanel.tsx`.
+- Added pure overlap/summary helpers in `frontend/src/utils/intervalOverlap.ts` (`computeScoreSummaryStats`, `computeIntervalGroundTruthSummary`, `computeChannelGroundTruthBreakdown`) and updated `IntervalsTableCard.tsx` to display ground-truth overlap and detection delay alongside CSV/JSON exports.
+- Redesigned `IntervalInvestigationPanel.tsx` with structured Interval Overview, Ranked Channel Evidence (non-causal attribution disclaimer), aligned Bounded Telemetry Context Window (`indexOffset`), Ground-Truth Overlap, and `Previous Interval` / `Next Interval` navigation.
+- Enhanced `StreamReplayPlayer.tsx` (step scrubber, completion banner, synchronized chart selection) and `RunComparisonView.tsx` (side-by-side metrics table, ground-truth breakdown, and agreement-does-not-equal-correctness disclaimer), and fixed responsive CSS grid containment (`minmax(0, 1fr)`, `min-width: 0`, `overflow-wrap: anywhere`) in `overview.css` and `telemetry.css`.
+- Verified with `npm run typecheck`, `npm test` (`66 passed`), `npm run build`, and live Browser QA against real SMAP artifacts (`e4_forecasting_cnn_smap52`, `e3_reconstruction_autoencoder_smap52`, `P-1`) at `1440×900`, `768×1024`, and `390×844` with 0 console errors.
 
 ### Scope
 

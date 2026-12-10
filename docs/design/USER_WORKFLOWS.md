@@ -62,18 +62,16 @@ The overview should prioritize:
 
 Avoid turning the overview into a wall of metric cards or a duplicate of Research & Models.
 
-## 6. Results page content hierarchy
+## 6. Results page content hierarchy (Implemented in `/telemetry` & `/demo`)
 
-The results experience should answer, in order:
+The results experience answers, in order:
 
-1. **What happened?** Plain-language summary of the analysis.
-2. **Where and when?** Channel and time/index range.
-3. **What did the model observe?** Telemetry plot with detected intervals.
-4. **How unusual was it?** Anomaly score and threshold, explained in context.
-5. **What evidence is available?** Channel contributions/context from the investigation API.
-6. **What are the limitations?** Model output is not a confirmed fault or root-cause diagnosis.
-
-When ground-truth labels are available, visually distinguish them from model detections. Do not conflate labels with predictions.
+1. **What happened?** Plain-language completion summary (`AnalysisSummary`) presenting zero detections as a valid `Within Threshold` result rather than an error.
+2. **Where and when?** Dataset/channel context, timestep/window counts, and `ScoreTimelineChart` with interactive hover score readout and clickable detected interval bands.
+3. **What did the model observe?** Telemetry plot with detected intervals (`#F25C38`) visually separated from validation threshold (`#F59E0B`) and reference ground-truth intervals (`#38BDF8`), plus `IntervalsTableCard` (with GT overlap, detection delay, missed GT coverage, and CSV/JSON export) and `StreamReplayPlayer` (chronological playback with step scrubber and completion state).
+4. **How unusual was it?** Peak and mean anomaly scores compared against the saved validation threshold, plus optional run-level benchmark context (`run_summary.json`) and two-run `RunComparisonView`.
+5. **What evidence is available?** Structured `IntervalInvestigationPanel` with Interval Overview, Ranked Channel Evidence, aligned Bounded Telemetry Context Window, Ground-Truth Overlap, and `Previous Interval` / `Next Interval` navigation.
+6. **What are the limitations?** Explicit research-integrity notices: anomaly scores are not failure probabilities, channel contributions do not establish physical root causes, model agreement does not establish correctness, and missing ground truth is never treated as normal telemetry.
 
 ## 7. State design requirements
 

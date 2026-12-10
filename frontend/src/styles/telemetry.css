@@ -178,7 +178,7 @@
 
 @media (max-width: 960px) {
   .ts-overview-main .compare-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -468,4 +468,113 @@
 .ts-overview-main .wf-completion-banner {
   border-color: var(--sg-primary);
   background-color: rgba(242, 92, 56, 0.08);
+}
+
+/* Results & Anomaly Investigation (Phase 5) */
+.ts-overview-main .wf-results-overview {
+  border-color: var(--sg-primary);
+}
+
+.ts-overview-main .wf-results-overview--clear {
+  border-color: var(--sg-ok);
+}
+
+.ts-overview-main .wf-results-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .wf-eval-context {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sg-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ts-overview-main .wf-eval-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ts-overview-main .wf-eval-chip {
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-canvas);
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .wf-eval-chip strong {
+  color: var(--sg-secondary);
+  font-weight: 600;
+}
+
+.ts-overview-main .chart-readout {
+  font-size: 12px;
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .text-anomaly {
+  color: var(--sg-primary);
+}
+
+.ts-overview-main .text-muted {
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .badge--ok {
+  border-color: var(--sg-ok);
+  background-color: var(--sg-ok-bg);
+  color: var(--sg-ok);
+}
+
+.ts-overview-main .badge--anomaly {
+  border-color: var(--sg-primary);
+  background-color: var(--sg-anomaly-bg);
+  color: var(--sg-primary);
+}
+
+.ts-overview-main .badge--gt {
+  border-color: var(--sg-ground-truth);
+  background-color: var(--sg-ground-truth-bg);
+  color: var(--sg-ground-truth);
+}
+
+.ts-overview-main .badge--warning {
+  border-color: var(--sg-warning);
+  background-color: var(--sg-warning-bg);
+  color: var(--sg-warning);
+}
+
+.ts-overview-main .inv-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .inv-nav-counter {
+  font-size: 12px;
+  color: var(--sg-text-secondary);
+  padding: 0 4px;
+}
+
+.ts-overview-main .replay-scrubber {
+  width: 100%;
+  margin: 4px 0 6px;
+  accent-color: var(--sg-primary);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-overview-main .replay-progress-fill {
+    transition: none;
+  }
 }

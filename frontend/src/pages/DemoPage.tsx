@@ -757,6 +757,10 @@ export function DemoPage() {
                         }
                         telemetryFeatureSeries={feature0Series}
                         featureIndex={0}
+                        selectedIntervalIndex={investigationState.intervalIndex}
+                        onSelectInterval={(idx) =>
+                          void runInvestigation(scenarioState.data, idx)
+                        }
                       />
                     </section>
 
@@ -767,6 +771,12 @@ export function DemoPage() {
                           score={scoreState.data}
                           title="Flagged Anomaly Intervals"
                           headingId="demo-intervals-heading"
+                          groundTruthIntervals={
+                            scenarioState.data.ground_truth_intervals
+                          }
+                          groundTruthAvailable={
+                            scenarioState.data.ground_truth_available
+                          }
                           selectedIntervalIndex={investigationState.intervalIndex}
                           isInvestigating={investigationState.status === "loading"}
                           onInvestigateInterval={(idx) =>
@@ -777,12 +787,21 @@ export function DemoPage() {
                         <IntervalInvestigationPanel
                           panelRef={investigationPanelRef}
                           state={investigationState}
+                          totalIntervals={scoreState.data.intervals.length}
+                          channelGroundTruthIntervals={
+                            scenarioState.data.ground_truth_available
+                              ? scenarioState.data.ground_truth_intervals
+                              : undefined
+                          }
                           contextBeforeSteps={50}
                           contextAfterSteps={50}
                           topKChannels={5}
                           includeGroundTruth={
                             scenarioState.data.ground_truth_available &&
                             !scenarioState.data.is_synthetic
+                          }
+                          onSelectInterval={(idx) =>
+                            void runInvestigation(scenarioState.data, idx)
                           }
                           onChangeContextBefore={() => {}}
                           onChangeContextAfter={() => {}}
