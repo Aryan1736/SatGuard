@@ -413,7 +413,9 @@ describe("Research & Models Dashboard (Phase 6)", () => {
     expect(
       screen.getByText("No Recorded Ablation Evidence Available")
     ).toBeInTheDocument();
-    expect(screen.getByText("No Experiment Runs Found")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No Experiment Runs Found")
+    ).toBeInTheDocument();
   });
 
   it("handles offline backend gracefully without crashing static catalogs", async () => {
