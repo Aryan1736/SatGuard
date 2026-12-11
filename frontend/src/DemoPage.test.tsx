@@ -185,47 +185,48 @@ describe("Demo Mode & First-Time Onboarding", () => {
 
   it("exposes prominent Try Demo entry point on landing page while preserving Mission Control", () => {
     renderAt("/");
-    const tryDemoLink = screen.getByRole("link", { name: /Try Demo/i });
+    const tryDemoLink = screen.getByRole("link", {
+      name: /try interactive demo/i,
+    });
     expect(tryDemoLink).toHaveAttribute("href", "/demo");
 
     const missionControlLink = screen.getByRole("link", {
-      name: /Enter Mission Control/i,
+      name: /explore the platform/i,
     });
     expect(missionControlLink).toHaveAttribute("href", "/overview");
   });
 
-  it("supports guided onboarding steps, skipping, and reopening", async () => {
+  it("guides the user through Stage 1 Introduction to Stage 2 Analysis without redundant guide UI", async () => {
     vi.spyOn(apiClient, "getDemoScenario").mockResolvedValue(SAMPLE_SCENARIO);
     renderAt("/demo");
 
     expect(
-      await screen.findByText("How to read a SatGuard analysis")
+      await screen.findByRole("heading", {
+        name: /Can AI detect unusual behaviour in a spacecraft\?/i,
+      })
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /02 Anomaly Scores/i }));
     expect(
-      screen.getByText(/SatGuard compares each window of incoming telemetry/i)
-    ).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Show technical note/i })
-    );
-    expect(screen.getByText(/Technical note:/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Skip guide/i }));
-    expect(
-      screen.queryByText("How to read a SatGuard analysis")
+      screen.queryByRole("button", { name: /Show Guide \(5 Concepts\)/i })
     ).not.toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Show Guide \(5 Concepts\)/i })
-    );
+    // Results, Investigation, and Technical Details are locked until analysis runs
     expect(
-      screen.getByText("How to read a SatGuard analysis")
+      screen.getByRole("button", { name: /03 Results/i })
+    ).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /START DEMONSTRATION/i })
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        name: /How SatGuard analyzes spacecraft telemetry/i,
+      })
     ).toBeInTheDocument();
   });
 
-  it("shows loading state, runs real inference, and displays results + investigation", async () => {
+  it("runs real inference across all 5 guided stages and supports restarting", async () => {
     let resolveScenario: (value: DemoScenarioResponse) => void = () => {};
     vi.spyOn(apiClient, "getDemoScenario").mockImplementation(
       () =>
@@ -242,6 +243,10 @@ describe("Demo Mode & First-Time Onboarding", () => {
 
     renderAt("/demo");
 
+    // Stage 1 -> Stage 2 while scenario is loading
+    fireEvent.click(
+      screen.getByRole("button", { name: /START DEMONSTRATION/i })
+    );
     expect(
       screen.getByText(
         /Checking available spacecraft telemetry and model artifacts/i
@@ -250,25 +255,57 @@ describe("Demo Mode & First-Time Onboarding", () => {
 
     resolveScenario(SAMPLE_SCENARIO);
 
+    const runBtn = await screen.findByRole("button", { name: /RUN ANALYSIS/i });
+    fireEvent.click(runBtn);
+
+    await waitFor(() => expect(scoreSpy).toHaveBeenCalledTimes(1));
+
+    // Auto-advances to Stage 3 (Results)
     expect(
-      await screen.findByText("NASA SMAP Telemetry — Channel P-1")
+      await screen.findByText(
+        "SatGuard identified 1 unusual time interval in the spacecraft telemetry."
+      )
     ).toBeInTheDocument();
+    await waitFor(() => expect(invSpy).toHaveBeenCalledTimes(1));
+
+    // Stage 3 -> Stage 4 (Investigation)
+    fireEvent.click(
+      screen.getByRole("button", { name: /Continue to Investigation/i })
+    );
     expect(
-      screen.getByText("NASA SMAP Public Benchmark (Held-Out Test Split)")
+      screen.getByRole("heading", {
+        name: /Let's investigate what the AI found\./i,
+      })
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Run Demo Analysis/i })
+      screen.getByRole("button", { name: /EXPLORE THIS ANOMALY/i })
     );
+    expect(
+      screen.getByRole("button", { name: /Hide Investigation Evidence/i })
+    ).toBeInTheDocument();
 
-    await waitFor(() => expect(scoreSpy).toHaveBeenCalledTimes(1));
+    // Stage 4 -> Stage 5 (Technical Details)
+    fireEvent.click(
+      screen.getByRole("button", { name: /Continue to Technical Details/i })
+    );
     expect(
-      await screen.findByText("SatGuard flagged 1 unusual time interval")
+      screen.getByRole("heading", { name: /Explore the Technical Details/i })
     ).toBeInTheDocument();
-    await waitFor(() => expect(invSpy).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(/Flagged Anomaly Intervals/i)).toBeInTheDocument();
+
+    // Restart Demonstration returns to Stage 1 and locks results again
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Restart Demonstration/i })[0]
+    );
     expect(
-      screen.getByText(/Flagged Anomaly Intervals/i)
+      screen.getByRole("heading", {
+        name: /Can AI detect unusual behaviour in a spacecraft\?/i,
+      })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /03 Results/i })
+    ).toBeDisabled();
   });
 
   it("renders dedicated empty-intervals state when zero intervals are detected", async () => {
@@ -291,7 +328,10 @@ describe("Demo Mode & First-Time Onboarding", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Run Demo Analysis/i })
+      screen.getByRole("button", { name: /START DEMONSTRATION/i })
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /RUN ANALYSIS/i })
     );
 
     expect(
@@ -341,15 +381,17 @@ describe("Demo Mode & First-Time Onboarding", () => {
     vi.spyOn(apiClient, "getDemoScenario").mockResolvedValue(SAMPLE_SCENARIO);
     const scoreSpy = vi.spyOn(apiClient, "scoreChannel");
 
+    renderAt("/demo");
+    await screen.findByText("NASA SMAP Public Benchmark (Held-Out Test Split)");
+    fireEvent.click(
+      screen.getByRole("button", { name: /START DEMONSTRATION/i })
+    );
+    const runBtn = await screen.findByRole("button", { name: /RUN ANALYSIS/i });
+
     scoreSpy.mockRejectedValueOnce(
       new ApiError("Not found", "http", { status: 404 })
     );
-    renderAt("/demo");
-    await screen.findByText("NASA SMAP Telemetry — Channel P-1");
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Run Demo Analysis/i })
-    );
+    fireEvent.click(runBtn);
     expect(
       await screen.findByText("Required model artifact is unavailable")
     ).toBeInTheDocument();
@@ -357,9 +399,7 @@ describe("Demo Mode & First-Time Onboarding", () => {
     scoreSpy.mockRejectedValueOnce(
       new ApiError("Unprocessable", "http", { status: 422 })
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Run Demo Analysis/i })
-    );
+    fireEvent.click(runBtn);
     expect(
       await screen.findByText(
         "Demo telemetry is incompatible with the selected model"
@@ -369,9 +409,7 @@ describe("Demo Mode & First-Time Onboarding", () => {
     scoreSpy.mockRejectedValueOnce(
       new ApiError("Internal error", "http", { status: 500 })
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Run Demo Analysis/i })
-    );
+    fireEvent.click(runBtn);
     expect(
       await screen.findByText("Unexpected server error during demo execution")
     ).toBeInTheDocument();
