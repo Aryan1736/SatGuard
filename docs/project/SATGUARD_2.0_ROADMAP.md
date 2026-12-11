@@ -1,8 +1,8 @@
 # SatGuard 2.0 — Implementation Roadmap
 
-**Status:** Agreed product roadmap; implementation has not started unless a phase is explicitly marked complete in a later update.
+**Status:** Complete (Phases 1–7 implemented and verified).
 
-This roadmap governs the product and frontend redesign. Existing ML research phases and technical feature status remain tracked in the root `FEATURES.md` and `EXPERIMENTS.md`.
+This roadmap governs the product and frontend redesign. Existing ML research phases and technical feature status remain tracked in [`FEATURES.md`](FEATURES.md) and [`EXPERIMENTS.md`](../research/EXPERIMENTS.md).
 
 ## Working method
 

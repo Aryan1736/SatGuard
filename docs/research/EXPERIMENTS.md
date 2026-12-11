@@ -256,7 +256,7 @@ A validation-only sensitivity sweep (`configs/threshold_sensitivity.yaml`, `pyth
 All `27` labeled MSL channels (`55` features) were accounted for under the shared SMAP protocol (`val_fraction=0.2`, `window_length=100`, `stride=10`, `overlap_any`, `quantile=0.99`, `seed=42`). `T-9` was excluded (`train_len=439` yields `val_len=88 < 100`), leaving `26` eligible MSL channels (`72,633` test timesteps, `34` ground-truth events). See [reports/msl_comparison.md](reports/msl_comparison.md) for per-channel results and SMAP comparison.
 
 - **`e1_robust_zscore_msl26` (`configs/msl_baseline.yaml`):** Micro `P=0.128`, `R=0.535`, `F1=0.206`, `FAR=0.431`, `event_recall=0.824` (`28/34`), `event_precision=0.337`, `fa_events_per_1k=0.950`, `mean_delay=33.571`; Macro `F1=0.235`, `event_recall=0.865` (`3/26` zero-detection channels).
-- **`e2_isolation_forest_msl26` (`configs/msl_isolation_forest.yaml`):** Micro `P=0.125`, `R=0.417`, `F1=0.192`, `FAR=0.344`, `event_recall=0.588` (`20/34`), `event_precision=0.238`, `fa_events_per_1k=1.060`, `mean_delay=87.000`; Macro `F1=0.175`, `event_recall=0.588` (`8/26` zero-detection channels).
+- **`e2_isolation_forest_msl26` (`configs/msl_isolation_forest.yaml`):** Micro `P=0.125`, `R=0.417`, `F1=0.192`, `FAR=0.344`, `event_recall=0.588` (`20/34`), `event_precision=0.238`, `fa_events_per_1k=1.060`, `mean_delay=87.000`; Macro `F1=0.171`, `event_recall=0.635` (`8/26` zero-detection channels).
 - **`e3_reconstruction_autoencoder_msl26` (`configs/msl_autoencoder.yaml`):** Micro `P=0.151`, `R=0.634`, `F1=0.244`, `FAR=0.419`, `event_recall=0.853` (`29/34`), `event_precision=0.412`, `fa_events_per_1k=0.551`, `mean_delay=40.172`; Macro `F1=0.273`, `event_recall=0.872` (`3/26` zero-detection channels).
 - **`e4_forecasting_cnn_msl26` (`configs/msl_forecasting.yaml`):** Micro `P=0.135`, `R=0.562`, `F1=0.218`, `FAR=0.424`, `event_recall=0.706` (`24/34`), `event_precision=0.238`, `fa_events_per_1k=1.501`, `mean_delay=27.917`; Macro `F1=0.186`, `event_recall=0.769` (`6/26` zero-detection channels; lowest mean detection delay among MSL models).
 - **`e1_ewma_msl26` (`configs/msl_ewma.yaml`):** Micro `P=0.136`, `R=0.497`, `F1=0.214`, `FAR=0.370` (`331.227` FP steps / 1k), `event_recall=0.676` (`23/34`), `event_precision=0.342`, `fa_events_per_1k=0.661`, `mean_delay=62.609`; Macro `F1=0.202`, `event_recall=0.731` (`7/26` zero-detection channels; `3/26` channels with `FAR >= 0.90`).
@@ -293,7 +293,7 @@ All `27` labeled MSL channels (`55` features) were accounted for under the share
 
 ## Deferred Decision: Model Upgrade Evaluation Gate
 
-> **Status: Deferred.** A compact attention-based or Transformer-style detector is **not** approved for implementation until Features 1–3 are completed and reviewed.
+> **Status: Deferred.** Features 1–3 (streaming telemetry simulation, interval investigation, and M1/M2 multichannel ablations) are completed and reviewed; a compact attention-based or Transformer-style detector remains **deferred** pending a documented empirical justification.
 
 Before proposing or implementing any new model architecture, record a decision proposal containing:
 1. **Observed limitation:** The specific empirical gap in current `E1`–`E4` results that the model is intended to address.

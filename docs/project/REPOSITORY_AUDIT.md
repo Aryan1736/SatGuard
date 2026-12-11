@@ -1,4 +1,6 @@
-# SatGuard 2.0 — Repository Audit (Phase 1)
+# SatGuard 2.0 — Repository Audit (Phase 1 — Historical Snapshot)
+
+> **Historical Snapshot:** This audit records the verified repository state at the end of SatGuard 2.0 Phase 1 (prior to Phases 2–7). The frontend, API, and Docker gaps identified below (`TelemetryPage` decomposition, `AppShell` unification, `RunMetadataResponse.feature_indices`, Demo Mode, Research Dashboard, and full-stack Docker Compose) were subsequently resolved in [`SATGUARD_2.0_ROADMAP.md`](SATGUARD_2.0_ROADMAP.md) Phases 2–7.
 
 **Audit Scope:** Documentation-and-repository audit only. No application source code, ML pipeline, dataset, experiment configuration, or UI behavior was modified.
 

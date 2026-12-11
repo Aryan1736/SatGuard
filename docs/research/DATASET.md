@@ -4,7 +4,7 @@
 
 This document defines the dataset strategy and the checks required before SatGuard trains or evaluates an anomaly detector. The initial target is the **NASA SMAP/MSL telemetry benchmark**, using the public data associated with the [Telemanom repository](https://github.com/khundman/telemanom).
 
-The dataset must be inspected before its file layout, labels, sampling cadence, or channel coverage are assumed. This document is a plan, not a claim that the data has already been downloaded or validated.
+The dataset was inspected before its file layout, labels, sampling cadence, or channel coverage were assumed. See [Current status](#current-status) below and [reports/dataset_feasibility.md](reports/dataset_feasibility.md) for the verified feasibility findings.
 
 ## Initial dataset scope
 
@@ -70,7 +70,7 @@ Use actual verified values; do not populate the manifest from assumptions.
 - Fit normalization on training data only and persist its parameters with the model artifact.
 - Keep reusable preprocessing code shared between training, evaluation, and inference.
 
-Exact window size, stride, label aggregation, and handling of gaps are **not decided yet**; choose them after feasibility inspection and record the decision before final evaluation.
+Window size (`100`), stride (`10`), label aggregation (`overlap_any`), and zero-variance handling (`1.0` std fallback) were decided after feasibility inspection and are recorded in [Current status](#current-status) below.
 
 ## Evaluation data policy
 

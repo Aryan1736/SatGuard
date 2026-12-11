@@ -15,7 +15,7 @@ Welcome to the central documentation index for **SatGuard**. All project, archit
 | Document | Description | Audience |
 |---|---|---|
 | [ARCHITECTURE.md](architecture/ARCHITECTURE.md) | System data flow, component boundaries (`data`, `models`, `training`, `evaluation`, `inference`, `api`, `frontend`), and technology stack. | Developers, Architects |
-| [API_REFERENCE.md](architecture/API_REFERENCE.md) | Route-level inventory of all 10 FastAPI endpoints; `src/satguard/api/app.py` and `schemas.py` remain authoritative. | Backend & Frontend Developers |
+| [API_REFERENCE.md](architecture/API_REFERENCE.md) | Route-level inventory of all 13 FastAPI endpoints; `src/satguard/api/app.py` and `schemas.py` remain authoritative. | Backend & Frontend Developers |
 
 ### Research & Dataset
 | Document | Description | Audience |

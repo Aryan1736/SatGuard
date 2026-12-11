@@ -1,6 +1,6 @@
 # SatGuard — Dataset Feasibility Report (NASA SMAP/MSL)
 
-**Status:** Feasibility inspection and initial subset decision recorded (`2026-12-02`); manifest, validation split, and preprocessing decisions remain deferred
+**Status:** Historical Phase 0 report (`2026-12-02`). Feasibility inspection and initial subset decision were recorded here; manifest generation, chronological validation split, and preprocessing/windowing decisions were subsequently completed in Phase 1 (see [`DATASET.md`](../DATASET.md)).
 
 **Branch:** `feat/dataset-feasibility`
 

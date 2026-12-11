@@ -101,7 +101,7 @@ Add or update component/workflow tests. Perform browser QA for layout and intera
 
 - **Shared Shell (`frontend/src/components/layout/AppShell.tsx`):**
   - `variant="landing"` wraps `/` with `LandingNavbar` (rectangular `DESIGN.md` nav tiles), full-bleed editorial sections, and `SiteFooter`.
-  - `variant="workspace"` wraps `/demo`, `/overview`, `/runs`, `/telemetry`, and `*` (`NotFoundPage`) with a `56px` sticky header (brand, API status badge, Refresh action, mobile/tablet drawer toggle), a `236px` left sidebar (desktop) / slide-out drawer (`< 1024px`), and `SiteFooter`. `StarfieldCanvas` is retired from operational workspace pages.
+  - `variant="workspace"` wraps `/demo`, `/overview`, `/runs`, `/telemetry`, `/research`, and `*` (`NotFoundPage`) with a `56px` sticky header (brand, API status badge, Refresh action, mobile/tablet drawer toggle), a `236px` left sidebar (desktop) / slide-out drawer (`< 1024px`), and `SiteFooter`. `StarfieldCanvas` is retired from operational workspace pages.
 - **Navigation Architecture:**
   - **Primary:** `Home` (`/`), `Mission Overview` (`/overview`), `Analyze Telemetry` (`/telemetry`), `Experiment Runs` (`/runs`), `Research & Models` (`/research`).
   - **Secondary:** `Demo Mode` (`/demo`), `How SatGuard Works` (`/#telemetry-primer`).

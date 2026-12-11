@@ -8,15 +8,15 @@ The repository is developed incrementally: one reviewed feature-sized increment 
 
 ## 2. Source-of-Truth Documents
 
-Before making changes, read these repository-root documents:
+Before making changes, read these core documents:
 
-1. `AGENTS.md` — project-wide AI instructions, constraints, and document precedence rules.
-2. `PROJECT_PLAN.md` — research question, high-level scope, dataset strategy, models, evaluation, and milestones.
-3. `FEATURES.md` — prioritized feature checklist, phases, acceptance criteria, and current feature status.
-4. `DATASET.md` — dataset selection, feasibility checks, manifest schema, data-handling rules, and verification status.
-5. `EXPERIMENTS.md` — experiment stages (`E0`–`E4`), evaluation protocol, metrics, run-record template, and results summary.
-6. `ARCHITECTURE.md` — component responsibilities, data flow, and repository layout.
-7. `DEVELOPMENT.md` — workflow and quality checks.
+1. [`AGENTS.md`](../../AGENTS.md) — project-wide AI instructions, constraints, and document precedence rules.
+2. [`PROJECT_PLAN.md`](../project/PROJECT_PLAN.md) — research question, high-level scope, dataset strategy, models, evaluation, and milestones.
+3. [`FEATURES.md`](../project/FEATURES.md) — prioritized feature checklist, phases, acceptance criteria, and current feature status.
+4. [`DATASET.md`](../research/DATASET.md) — dataset selection, feasibility checks, manifest schema, data-handling rules, and verification status.
+5. [`EXPERIMENTS.md`](../research/EXPERIMENTS.md) — experiment stages (`E0`–`E4`), evaluation protocol, metrics, run-record template, and results summary.
+6. [`ARCHITECTURE.md`](../architecture/ARCHITECTURE.md) — component responsibilities, data flow, and repository layout.
+7. [`DEVELOPMENT.md`](DEVELOPMENT.md) — workflow and quality checks.
 
 If implementation details conflict with these documents, stop and resolve the conflict before coding (following the precedence rule in `AGENTS.md`). Update the relevant document when an approved decision changes the plan; do not silently change scope.
 
@@ -148,11 +148,11 @@ A feature is complete when:
 
 **Initial Phase 0–3 order (completed):** Development began with dataset feasibility and inspection (`DATASET.md`, `reports/dataset_feasibility.md`), followed by time-aware preprocessing/windowing, baselines (`E1`, `E1-EWMA`, `E2`), learned models (`E3`, `E4`), batch inference, FastAPI, and the React frontend (`FEATURES.md`).
 
-**Current post-Phase-3 development order:**
+**Completed post-Phase-3 development order:**
 1. **Streaming telemetry simulation (*implemented & verified*)** — pure Python `StreamingTelemetrySession` (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`) replaying stored telemetry chronologically without future leakage.
 2. **Anomaly investigation and evidence-based explanations (*implemented & verified*)** — pure Python `IntervalInvestigationReport` (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`) providing provenance, ranked channel evidence where supported, bounded raw-telemetry context, and evaluation-only ground-truth overlap.
-3. **Multichannel anomaly detection investigation (*M1/M2 complete; M3 deferred*)** — `src/satguard/training/ablation.py` (`configs/multichannel_ablation.yaml`, `reports/multichannel_investigation.md`) evaluated `feature_0`-only and `channel_agg="max"` vs. baselines; M3 remains deferred.
-4. **UI Investigation & Streaming Replay Milestone (*Active — `feat/ui-investigation-replay`*):** With Steps 1–3 and their FastAPI endpoints (`POST /investigate`, `POST /stream/replay`, `feature_indices` inference support) verified, the current milestone exposes interval investigation, chronological streaming replay, and multichannel evidence in `frontend/` (see `FEATURES.md` Section 5 for the feature sequence, API contracts, and acceptance criteria).
+3. **Multichannel anomaly detection investigation (*M1/M2 complete; M3 deferred*)** — `src/satguard/training/ablation.py` (`configs/multichannel_ablation.yaml`, `docs/research/reports/multichannel_investigation.md`) evaluated `feature_0`-only and `channel_agg="max"` vs. baselines; M3 remains deferred.
+4. **UI Investigation, Streaming Replay, & SatGuard 2.0 Product Redesign (*implemented & verified*)** — `POST /investigate`, `POST /stream/replay`, `feature_indices` inference support, Demo Mode (`/demo`), unified `AppShell`, guided `/telemetry` workflow, `/research` dashboard, and full-stack Docker Compose setup (`docs/project/SATGUARD_2.0_ROADMAP.md` Phases 1–7 complete).
 5. **Deferred decisions:** Model upgrade review (e.g., attention/Transformer), M3 cross-feature modeling, WebSocket/server-side streaming sessions, and unrelated backend changes remain **explicitly deferred**.
 
 Do not start new model architectures or unrelated backend changes ahead of the ordered tasks above without an explicit scope decision.

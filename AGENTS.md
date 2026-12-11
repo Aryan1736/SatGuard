@@ -47,8 +47,8 @@ If a task conflicts with these documents, **stop before implementing**, explain 
 
 ## 4. Mandatory Development Restrictions
 
-- Implement **only** what is explicitly requested, one feature or roadmap phase at a time.
-- Do **not** begin future SatGuard 2.0 phases prematurely.
+- Implement **only** what is explicitly requested, one feature or task at a time.
+- Do **not** implement unrequested features or begin deferred research tracks (e.g., M3, Transformers, persistent WebSocket sessions) without explicit approval.
 - Do **not** create Git branches, commit, push, merge, or install dependencies unless explicitly requested.
 - Do **not** make unrelated refactoring changes or rewrite the frontend from scratch.
 - Do **not** commit credentials, secrets, raw datasets (`data/`), or generated model artifacts (`artifacts/`) unless explicitly approved.
@@ -73,8 +73,8 @@ Before reporting any task complete:
 
 ---
 
-## 7. Current Project Status & Next Phase
+## 7. Current Project Status
 
 - **Implemented technical capabilities:** Phases 0–3 (dataset feasibility & manifest, `E1`/`E1-EWMA`/`E2`/`E3`/`E4` models and evaluations, batch inference, FastAPI service, React workspace), `StreamingTelemetrySession` + `POST /stream/replay`, `IntervalInvestigationReport` + `POST /investigate`, M1/M2 multichannel ablations, React UI parity (upload, comparison, CSV/JSON export, multi-feature plotting, run filtering), and React investigation/replay UI (`IntervalInvestigationPanel`, `StreamReplayPlayer`).
+- **SatGuard 2.0 roadmap status:** All 7 phases (`docs/project/SATGUARD_2.0_ROADMAP.md`) are **Complete** on `main` (Phase 1 audit & docs, Phase 2 Demo Mode & onboarding `/demo`, Phase 3 unified `AppShell` & `DESIGN.md` tokens, Phase 4 decomposed `/telemetry` workflow & `feature_indices` upload alignment, Phase 5 `AnalysisSummary` & investigation UI, Phase 6 `/research` dashboard & read-only research APIs, Phase 7 full-stack Docker Compose + Nginx + CI).
 - **Explicitly deferred:** M3 cross-feature modeling, Transformer/attention architectures, and server-side persistent streaming sessions.
-- **SatGuard 2.0 roadmap status:** Phase 1 (Repository Audit & Documentation Consolidation) is complete. The next planned product phase is **Phase 2: Demo Mode and onboarding** (`feat/demo-mode-onboarding`). Do not implement Phase 2 until explicitly instructed.

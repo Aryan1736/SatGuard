@@ -6,7 +6,7 @@ description: "Near-black editorial space-infrastructure aesthetic with crisp hai
 
 # SatGuard Design System (`DESIGN.md`)
 
-> **Scope & Status:** Authoritative design specification for the SatGuard React UI (`frontend/`). Covers both the public landing page (`/`) and the research workspace (`/overview`, `/runs`, `/telemetry`). SatGuard is a research-driven prototype for NASA SMAP/MSL telemetry anomaly detection; it is **not** flight-qualified or suitable for operational spacecraft monitoring, and anomaly scores do not diagnose physical root causes.
+> **Scope & Status:** Authoritative design specification for the SatGuard React UI (`frontend/`). Covers both the public landing page (`/`) and the research workspace (`/demo`, `/overview`, `/runs`, `/telemetry`, `/research`). SatGuard is a research-driven prototype for NASA SMAP/MSL telemetry anomaly detection; it is **not** flight-qualified or suitable for operational spacecraft monitoring, and anomaly scores do not diagnose physical root causes.
 
 ---
 
@@ -30,8 +30,8 @@ SatGuard's visual identity combines **editorial aerospace restraint** with **tec
 
 Verified against `AGENTS.md`, `ARCHITECTURE.md`, `FEATURES.md`, `PROJECT_PLAN.md`, `frontend/package.json`, and `frontend/src/`:
 
-- **Stack:** React `19.0.0`, TypeScript `~5.7.2`, `react-router-dom` `^7.4.0`, Vite `^6.2.0`, `three` + `@types/three` (lazy-loaded), Vitest `^3.0.8`. No CSS framework is used; styles live in `frontend/src/styles/tokens.css`, `global.css`, and `landing.css`.
-- **Preserved Routes & APIs:** `/` (Landing), `/overview` (`OverviewPage` via `GET /health`), `/runs` (`RunsPage` via `GET /runs/{run_id}`), `/telemetry` (`TelemetryPage` via `GET /datasets/smap-msl/*` and `POST /score`).
+- **Stack:** React `19.0.0`, TypeScript `~5.7.2`, `react-router-dom` `^7.4.0`, Vite `^6.2.0`, `three` + `@types/three` (lazy-loaded), Vitest `^3.0.8`. No CSS framework is used; styles live in `frontend/src/styles/` (`tokens.css`, `global.css`, `landing.css`, `demo.css`, `overview.css`, `runs.css`, `telemetry.css`, `research.css`).
+- **Routes & APIs:** `/` (Landing), `/demo` (`DemoPage` via `GET /demo/scenario`, `POST /score`, `POST /investigate`), `/overview` (`OverviewPage` via `GET /health`), `/runs` (`RunsPage` via `GET /runs`, `GET /runs/{run_id}`, `GET /runs/{run_id}/evaluation`), `/telemetry` (`TelemetryPage` via `GET /datasets/smap-msl/*`, `POST /telemetry/upload`, `POST /score`, `POST /investigate`, `POST /stream/replay`), `/research` (`ResearchPage` via `GET /research/artifacts`, `GET /runs`, `GET /runs/{run_id}/evaluation`).
 - **Preserved 3D Asset:** Official NASA/JPL-Caltech SMAP `.glb` model (`frontend/public/models/smap.glb`, `3.37 MB` WebP-optimized, Public Domain under NASA Media Usage Guidelines) with attribution (`3D Model: NASA/JPL-Caltech SMAP (Public Domain)`) and SVG fallback if WebGL is unavailable.
 
 ---
@@ -141,7 +141,7 @@ typography:
 
 ## Layout
 
-SatGuard uses a **full-bleed editorial grid** (`max-width: 1320px`) on the landing page with `1px` horizontal and vertical hairline dividers, and a **structured workspace shell** (`56px` top bar + `236px` left sidebar + `1360px` max-width main area) for `/overview`, `/runs`, and `/telemetry`.
+SatGuard uses a **full-bleed editorial grid** (`max-width: 1320px`) on the landing page with `1px` horizontal and vertical hairline dividers, and a **structured workspace shell** (`56px` top bar + `236px` left sidebar + `1360px` max-width main area) for `/demo`, `/overview`, `/runs`, `/telemetry`, and `/research`.
 
 ```yaml
 spacing:

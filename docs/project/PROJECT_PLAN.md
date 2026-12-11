@@ -8,9 +8,9 @@ SatGuard is a research-driven AI engineering prototype for detecting anomalous p
 
 **Scope:** A one-month, laptop-feasible prototype using public telemetry. SatGuard is not flight-ready and must not be presented as suitable for operational spacecraft monitoring.
 
-**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in `FEATURES.md`; dataset selection, inspection, and handling rules are in `DATASET.md`; and the research/evaluation plan and run records are in `EXPERIMENTS.md`. Phases 0–3 (dataset feasibility, baselines, learned models, FastAPI inference service, and React frontend) and containerization are complete. The React + Vite + TypeScript frontend (`frontend/`) is the primary UI over the FastAPI API (`CORS`, `GET /health`, `POST /score`, `GET /runs/{run_id}`, `GET /datasets/smap-msl/*`), providing Overview (`/overview`), Run Inspection (`/runs`), Telemetry & Scoring (`/telemetry`), and the 3D SMAP landing page (`/`). *(The legacy Streamlit dashboard has been removed.)*
+**Related specifications & current status:** Feature scope, acceptance criteria, and implementation status are tracked in [`FEATURES.md`](FEATURES.md); dataset selection, inspection, and handling rules are in [`DATASET.md`](../research/DATASET.md); the research/evaluation plan and run records are in [`EXPERIMENTS.md`](../research/EXPERIMENTS.md); and the SatGuard 2.0 product/UX redesign roadmap (Phases 1–7, all complete) is in [`SATGUARD_2.0_ROADMAP.md`](SATGUARD_2.0_ROADMAP.md). The React + Vite + TypeScript frontend (`frontend/`) is the primary UI over the FastAPI API, providing the 3D SMAP landing page (`/`), guided Demo Mode (`/demo`), Mission Overview (`/overview`), Experiment Runs (`/runs`), Analyze Telemetry (`/telemetry`), and Research & Models (`/research`). *(The legacy Streamlit dashboard has been removed.)*
 
-**Revised post-Phase-3 direction:** Development prioritizes **core capabilities before adding new model architectures**: (1) streaming telemetry simulation (*implemented & verified*), (2) anomaly investigation and evidence-based explanations (*implemented & verified*), (3) multichannel anomaly detection investigation (*M1/M2 complete in `reports/multichannel_investigation.md`; M3 deferred*), (4) a deferred review of whether any model upgrade is justified, and (5) the active React UI Investigation & Streaming Replay milestone (`FEATURES.md` Section 5) now that core backend behavior is stable.
+**Completed post-Phase-3 direction:** Development prioritized **core capabilities before adding new model architectures**: (1) streaming telemetry simulation (*implemented & verified*), (2) anomaly investigation and evidence-based explanations (*implemented & verified*), (3) multichannel anomaly detection investigation (*M1/M2 complete in `docs/research/reports/multichannel_investigation.md`; M3 deferred*), (4) a deferred review of whether any model upgrade is justified, and (5) the React UI Investigation, Streaming Replay, Demo Mode, Research Dashboard, and full-stack Docker Compose setup (*all complete*).
 
 ## 2. Problem and Research Question
 
@@ -104,29 +104,33 @@ Compare models using the same split and evaluation code. See `EXPERIMENTS.md` fo
 
 Keep data, training, evaluation, and inference separate. Reusable logic belongs in tested modules; notebooks are for exploration.
 
-Actual repository layout (reflecting Phases 0–3, Feature 1 streaming, and Feature 2 investigation):
+Actual repository layout:
 
 ```text
 SatGuard/
+├── AGENTS.md
+├── README.md
+├── pyproject.toml
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── .github/workflows/ci.yml
 ├── data/
 │   ├── raw/                 # ignored by Git; immutable SMAP/MSL source
 │   └── processed/           # generated manifest, ignored by Git
 ├── artifacts/               # saved run artifacts & leaderboard, ignored by Git
-├── configs/                 # experiment, leaderboard, and sensitivity YAMLs
+├── configs/                 # experiment, leaderboard, ablation, and sensitivity YAMLs
+├── docs/                    # architecture, design, development, project, and research reports
+├── scripts/                 # Docker entrypoint & Windows PowerShell Compose helper
 ├── src/satguard/
-│   ├── data/                # ingest, validation, manifest, preprocess, windows
+│   ├── data/                # ingest, validation, manifest, preprocess, windows, upload
 │   ├── models/              # baselines, autoencoder, forecasting
-│   ├── training/            # experiment runner, leaderboard, sensitivity
+│   ├── training/            # experiment runner, leaderboard, sensitivity, ablation
 │   ├── evaluation/          # metrics, validation-only thresholding
-│   ├── inference/           # artifact loading, batch scoring, intervals
+│   ├── inference/           # artifact loading, batch scoring, intervals, streaming, investigation
 │   └── api/                 # FastAPI app and Pydantic schemas
-├── frontend/                # React + TypeScript + Vite web app
-├── tests/                   # backend pytest suite
-├── reports/                 # feasibility, model comparison, sensitivity reports
-├── Dockerfile
-├── docker-compose.yml
-├── pyproject.toml
-└── README.md
+├── frontend/                # React 19 + TypeScript 5.7 + Vite 6 + Nginx web app
+└── tests/                   # backend pytest suite
 ```
 
 ### Engineering requirements
@@ -161,7 +165,7 @@ Show false positives and missed anomalies as well as successful detections. Do n
 
 ### Suggested stack
 
-Python, NumPy, pandas, scikit-learn, PyTorch, FastAPI, React (TypeScript, Vite), pytest, and Matplotlib. Use a laptop for inspection, classical models, small CPU experiments, API, and UI. Google Colab may be used for slow deep-model training, but a GPU must not be required for end-to-end execution.
+Python, NumPy, pandas, scikit-learn, PyTorch, FastAPI, React (TypeScript, Vite), and pytest. Use a laptop for inspection, classical models, small CPU experiments, API, and UI; a GPU is not required for end-to-end execution.
 
 ## 9. One-Month Execution Plan
 
@@ -200,16 +204,16 @@ For the granular feature checklist, acceptance criteria, and current completion 
 
 Stretch work—second dataset, advanced model, or deployment—only after the core is complete.
 
-### Post-Phase-3 Revised Development Order (Current)
+### Post-Phase-3 Development Order (Completed)
 
-With Phases 0–3 complete, the project prioritizes **features and empirical understanding before adding new model architectures or UI/UX polish**:
+With Phases 0–3 complete, the project prioritized **features and empirical understanding before adding new model architectures**:
 
 1. **Documentation and roadmap alignment** — *Complete.*
 2. **Streaming telemetry simulation** — *Implemented & verified (`src/satguard/inference/streaming.py`, `tests/test_phase4_streaming.py`).* Pure Python chronological replay of stored telemetry using artifact `window_length`/`stride`, provisional/finalized intervals, `pause`/`resume`/`reset`, pacing-only `replay_speed`, and evaluation-only ground-truth comparison (exact end-of-stream parity with `score_telemetry_batch`).
 3. **Anomaly investigation and evidence-based explanations** — *Implemented & verified (`src/satguard/inference/investigation.py`, `tests/test_phase4_investigation.py`).* Pure Python investigation reports (`IntervalInvestigationReport`) combining interval boundaries/scores, model/run provenance, deterministic ranked channel contributions where supported (`available=False` for `E2`), bounded raw-telemetry context windows, and evaluation-only ground-truth overlap (never claiming physical root-cause diagnosis).
-4. **Multichannel anomaly detection investigation** — *M1/M2 complete (`src/satguard/training/ablation.py`, `reports/multichannel_investigation.md`); M3 deferred.* `feature_0`-only (`M1`) improved SMAP across all 4 models (`E1`, `E1-EWMA`, `E3`, `E4`) but was mixed on MSL; `channel_agg="max"` (`M2`) showed no consistent advantage. M3 (cross-feature modeling) is deferred pending stronger evidence.
-5. **Model upgrade review** — *Deferred decision.* Only after Steps 2–4 are evaluated; any attention-based or Transformer-style model requires a documented limitation in current results, explicit hypothesis, baselines to beat, datasets/splits/metrics, compute/memory constraints, and a clear keep/reject decision rule.
-6. **UI/UX Investigation & Streaming Replay Milestone** — *Active (`feat/ui-investigation-replay`; see `FEATURES.md` Section 5).* Expose `POST /investigate`, `POST /stream/replay`, and multichannel/`feature_indices` evidence in `frontend/`.
+4. **Multichannel anomaly detection investigation** — *M1/M2 complete (`src/satguard/training/ablation.py`, `docs/research/reports/multichannel_investigation.md`); M3 deferred.* `feature_0`-only (`M1`) improved SMAP across all 4 models (`E1`, `E1-EWMA`, `E3`, `E4`) but was mixed on MSL; `channel_agg="max"` (`M2`) showed no consistent advantage. M3 (cross-feature modeling) is deferred pending stronger evidence.
+5. **Model upgrade review** — *Deferred decision.* Any attention-based or Transformer-style model requires a documented limitation in current results, explicit hypothesis, baselines to beat, datasets/splits/metrics, compute/memory constraints, and a clear keep/reject decision rule.
+6. **UI/UX Investigation, Streaming Replay & SatGuard 2.0 Product Redesign** — *Implemented & verified (`FEATURES.md` Section 5 & `SATGUARD_2.0_ROADMAP.md` Phases 1–7).* Exposes `POST /investigate`, `POST /stream/replay`, `GET /demo/scenario`, `GET /research/artifacts`, `GET /runs/{run_id}/evaluation`, and full-stack Docker Compose deployment.
 
 ## 10. Priorities
 

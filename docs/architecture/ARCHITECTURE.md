@@ -2,11 +2,11 @@
 
 ## 1. Purpose
 
-SatGuard is a research-driven prototype for detecting unusual patterns in spacecraft telemetry. This document defines the intended component boundaries and data flow; it does not imply that any component has already been implemented.
+SatGuard is a research-driven prototype for detecting unusual patterns in spacecraft telemetry. This document defines the system's component boundaries and data flow.
 
-The system should support fair comparison of statistical, classical-ML, and compact time-series detectors, then expose selected model results through an inference interface and dashboard. It is not flight-ready and does not diagnose physical root causes.
+The system supports fair comparison of statistical, classical-ML, and compact time-series detectors, then exposes selected model results through a FastAPI inference service and React + TypeScript dashboard. It is not flight-ready and does not diagnose physical root causes.
 
-For scope, feature phases, and acceptance criteria, see `PROJECT_PLAN.md` and `FEATURES.md`. For dataset rules and experiment protocols, see `DATASET.md` and `EXPERIMENTS.md`.
+For scope, feature phases, and acceptance criteria, see [`PROJECT_PLAN.md`](../project/PROJECT_PLAN.md) and [`FEATURES.md`](../project/FEATURES.md). For dataset rules and experiment protocols, see [`DATASET.md`](../research/DATASET.md) and [`EXPERIMENTS.md`](../research/EXPERIMENTS.md).
 
 ## 2. High-Level Data Flow
 
@@ -117,7 +117,7 @@ Artifacts must be reproducible and must not be committed to Git unless explicitl
 
 The API loads a selected artifact and accepts validated telemetry input. It uses the same preprocessing, windowing, scoring, and alert post-processing logic as the evaluation pipeline. It returns anomaly scores and alert intervals, with channel-level evidence when available.
 
-The API should validate malformed input, return clear errors, and log relevant inference failures and timing without exposing secrets. FastAPI is the planned framework.
+The API validates malformed input, returns clear errors, and logs relevant inference failures and timing without exposing secrets. Implemented with FastAPI in `src/satguard/api/app.py` and `schemas.py` (see [`API_REFERENCE.md`](API_REFERENCE.md)).
 
 ### 3.8 Dashboard
 
@@ -155,28 +155,30 @@ False positives and missed events should be inspectable. Any synthetic or illust
 
 ### 3.11 Research Note: Multichannel Modeling Scope
 
-> **Status: Proposed / requiring investigation.**
+> **Status:** M1 (`feature_0`-only vs. all features) and M2 (`channel_agg="max"` vs. `"mean"`) completed (`docs/research/reports/multichannel_investigation.md`); **M3 (cross-channel / cross-feature residual modeling) remains deferred.**
 
-In the current implementation, each SMAP/MSL `channel_id` (e.g., `P-1` with `25` features or `C-1` with `55` features) is trained, scaled, and thresholded independently (`artifacts/runs/<run_id>/<channel_id>/`). Within a single `(T, D)` sequence, `E2`, `E3`, and `E4` consume all `D` features jointly while `E1` and `E1-EWMA` score each feature independently before aggregating. Cross-channel modeling across multiple `channel_id`s and systematic evaluation of cross-feature interactions are **not** yet implemented and are scoped as an empirical investigation first.
+In the current implementation, each SMAP/MSL `channel_id` (e.g., `P-1` with `25` features or `C-1` with `55` features) is trained, scaled, and thresholded independently (`artifacts/runs/<run_id>/<channel_id>/`). Within a single `(T, D)` sequence, `E2`, `E3`, and `E4` consume all `D` features jointly while `E1` and `E1-EWMA` score each feature independently before aggregating. Cross-channel modeling across multiple `channel_id`s and M3 cross-feature residual modeling are **not** implemented.
 
-## 4. Repository Layout (Actual & Planned)
+## 4. Repository Layout
 
-Actual repository layout (with planned additions noted):
+Current repository layout:
 
 ```text
 SatGuard/
 ├── AGENTS.md
-├── PROJECT_PLAN.md
-├── FEATURES.md
-├── DATASET.md
-├── EXPERIMENTS.md
-├── ARCHITECTURE.md
-├── DEVELOPMENT.md
+├── README.md
+├── pyproject.toml
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── .github/workflows/ci.yml
+├── configs/                 # experiment, leaderboard, ablation, and sensitivity YAMLs
 ├── data/
 │   ├── raw/                 # ignored by Git; immutable source data
 │   └── processed/           # ignored generated manifest
 ├── artifacts/               # ignored saved runs & leaderboard
-├── configs/                 # experiment, leaderboard, and sensitivity YAMLs
+├── docs/                    # documentation hub (architecture, design, development, project, research)
+├── scripts/                 # Docker entrypoint & Windows PowerShell Compose helper
 ├── src/
 │   └── satguard/
 │       ├── data/            # ingest.py, validate.py, manifest.py, preprocess.py, windows.py, upload.py
@@ -185,28 +187,22 @@ SatGuard/
 │       ├── evaluation/      # metrics.py, threshold.py
 │       ├── inference/       # artifacts.py, intervals.py, batch.py, streaming.py, investigation.py
 │       └── api/             # app.py, schemas.py
-├── frontend/                # React + Vite + TypeScript frontend (active UI investigation/replay milestone)
-├── tests/
-├── reports/
-├── Dockerfile
-├── docker-compose.yml
-├── pyproject.toml
-└── README.md
+├── frontend/                # React 19 + TypeScript + Vite 6 + Nginx frontend
+└── tests/                   # pytest backend & API test suite
 ```
 
 ## 5. Technology Boundaries
 
-Planned stack:
+Implemented stack:
 
-- Python for the application and ML pipeline
+- Python `>=3.10` for the application and ML pipeline
 - NumPy and pandas for data processing
-- scikit-learn for classical methods
-- PyTorch for neural models
-- FastAPI for inference endpoints
-- React (TypeScript, Vite) for the frontend dashboard
-- Matplotlib for offline research plots
-- pytest for tests
-- YAML or another explicitly approved format for configuration
+- scikit-learn for classical methods (`IsolationForest`)
+- PyTorch (CPU-compatible) for neural models (`ReconstructionAutoencoder`, `ForecastingCNN`)
+- FastAPI, Uvicorn, and python-multipart for inference endpoints
+- React 19, TypeScript 5.7, Vite 6, React Router 7, and Three.js for the frontend dashboard
+- pytest and httpx for backend/API tests; Vitest, Testing Library, and jsdom for frontend tests
+- YAML (`PyYAML`) for experiment, leaderboard, ablation, and sensitivity configuration
 
 Keep the core workflow laptop-compatible and runnable without a GPU. Do not add frameworks or dependencies without a clear technical reason and approval where required by `AGENTS.md`.
 
@@ -217,8 +213,8 @@ Keep the core workflow laptop-compatible and runnable without a GPU. Do not add 
 - **Reproducibility:** preserve configuration, seed, split, and artifact metadata for every experiment.
 - **Traceability:** every displayed result should be traceable to its data, model artifact, and evaluation/inference run.
 - **Honest interpretation:** an anomaly score means unusual behavior, not a confirmed fault or root cause.
-- **Incremental implementation:** build one feature at a time, following `AGENTS.md`, `DEVELOPMENT.md`, and `FEATURES.md`; this document describes intended boundaries, not permission to implement the whole system at once.
+- **Incremental implementation:** follow `AGENTS.md` and `DEVELOPMENT.md` when extending or maintaining the system.
 
-## 7. Initial Architecture Milestone
+## 7. Initial Architecture Milestone (Historical — Completed)
 
-The first implementation milestone is dataset feasibility and inspection (Phase 0 in `FEATURES.md`, `E0` in `EXPERIMENTS.md`)—not model training or dashboard development. Produce a report documenting available channels, sample counts, label structure, missing/invalid data, split details, and any exclusions as specified in `DATASET.md`. Use that evidence to confirm or revise the planned data pipeline before proceeding.
+The first implementation milestone was dataset feasibility and inspection (Phase 0 in `FEATURES.md`, `E0` in `EXPERIMENTS.md`), which established channel counts, label structure, exclusions (`P-2`, `T-10`), and split semantics in `docs/research/reports/dataset_feasibility.md` before model training or dashboard development began.

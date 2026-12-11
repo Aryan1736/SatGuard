@@ -1,20 +1,18 @@
 # SatGuard 2.0 — User Workflows
 
-This document describes the intended product journeys. It does not assert that all journeys are implemented yet.
+This document describes the SatGuard 2.0 product journeys implemented across `/`, `/demo`, `/overview`, `/runs`, `/telemetry`, and `/research`.
 
 ## 1. Primary navigation model
 
-The proposed navigation is organized around user goals:
+The implemented navigation (`AppShell.tsx`) is organized around user goals:
 
-- **Home** — understand SatGuard and choose how to begin.
-- **Mission Overview** — see system readiness, selected analysis context, and recent activity.
-- **Analyze Telemetry** — start a guided analysis.
-- **Anomaly Reports** — browse and inspect detected intervals.
-- **Research & Models** — inspect experiments and evaluation evidence.
-- **How SatGuard Works** — learn the basic concepts and limitations.
-- **Settings** — configuration that is genuinely user-facing.
-
-Do not create a navigation item unless it has a meaningful user task and implemented content. Route names can be adapted after the Phase 1 route audit.
+- **Home (`/`)** — understand SatGuard, explore the 3D SMAP hero, and choose how to begin (`Try Demo` or `Open Workspace`).
+- **Demo Mode (`/demo`)** — walk through the 5-concept guided onboarding and run a self-contained example analysis.
+- **Mission Overview (`/overview`)** — see API/service readiness and discovered model runs.
+- **Analyze Telemetry (`/telemetry`)** — run guided scoring, two-run comparison, chronological stream replay, and interval investigation.
+- **Experiment Runs (`/runs`)** — browse, filter, and inspect saved experiment run metadata and per-channel evaluations.
+- **Research & Models (`/research`)** — inspect model/dataset catalogs, SMAP/MSL comparisons, threshold sensitivity, and M1/M2 ablations.
+- **How SatGuard Works (`/#telemetry-primer`)** — learn the basic concepts and research limitations on the landing page.
 
 ## 2. First-time user journey (Implemented in `/demo`)
 
