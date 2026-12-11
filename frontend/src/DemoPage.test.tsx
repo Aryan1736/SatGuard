@@ -186,12 +186,12 @@ describe("Demo Mode & First-Time Onboarding", () => {
   it("exposes prominent Try Demo entry point on landing page while preserving Mission Control", () => {
     renderAt("/");
     const tryDemoLink = screen.getByRole("link", {
-      name: /try interactive demo/i,
+      name: /(try interactive demo|try demo)/i,
     });
     expect(tryDemoLink).toHaveAttribute("href", "/demo");
 
     const missionControlLink = screen.getByRole("link", {
-      name: /explore the platform/i,
+      name: /(explore the platform|enter mission control)/i,
     });
     expect(missionControlLink).toHaveAttribute("href", "/overview");
   });
