@@ -518,6 +518,7 @@ export class SatGuardApiClient {
       },
       body: JSON.stringify(payload),
       signal,
+      timeoutMs: 45000,
     });
     if (!isStreamReplayResponse(data)) {
       throw new ApiError(
@@ -564,28 +565,30 @@ export class SatGuardApiClient {
 
   private async requestJson(
     path: string,
-    init: RequestInit & { signal?: AbortSignal }
+    init: RequestInit & { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<unknown> {
+    const { timeoutMs, ...fetchInit } = init;
+    const effectiveTimeoutMs = timeoutMs ?? this.timeoutMs;
     const controller = new AbortController();
     let timedOut = false;
 
     const onExternalAbort = () => controller.abort();
-    if (init.signal) {
-      if (init.signal.aborted) {
+    if (fetchInit.signal) {
+      if (fetchInit.signal.aborted) {
         controller.abort();
       } else {
-        init.signal.addEventListener("abort", onExternalAbort, { once: true });
+        fetchInit.signal.addEventListener("abort", onExternalAbort, { once: true });
       }
     }
 
     const timerId = globalThis.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, this.timeoutMs);
+    }, effectiveTimeoutMs);
 
     try {
       const response = await this.fetchImpl(joinUrl(this.baseUrl, path), {
-        ...init,
+        ...fetchInit,
         headers: {
           Accept: "application/json",
           ...(init.headers ?? {}),
@@ -625,7 +628,7 @@ export class SatGuardApiClient {
       }
       if (timedOut) {
         throw new ApiError(
-          `Request to ${path} timed out after ${this.timeoutMs} ms.`,
+          `Request to ${path} timed out after ${effectiveTimeoutMs} ms.`,
           "timeout",
           { cause: err }
         );

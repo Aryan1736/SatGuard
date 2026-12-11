@@ -1,6 +1,10 @@
 import type { RunMetadataResponse, TelemetryUploadResponse } from "../../api/types";
 import type { HealthStatusState } from "../../hooks/useHealthStatus";
 import type { TelemetryMode, TelemetrySourceKind } from "../../hooks/useTelemetryScoring";
+import {
+  formatDatasetName,
+  getModelPresentation,
+} from "../../utils/modelLabels";
 import { AdvancedOptions } from "./AdvancedOptions";
 import type { ComparisonLoadState } from "./RunComparisonView";
 
@@ -139,46 +143,33 @@ export function AnalysisConfiguration({
   }
 
   const runModelLabel =
-    runMetaState.status === "ready" ? runMetaState.data.model_type : "—";
+    runMetaState.status === "ready"
+      ? getModelPresentation(runMetaState.data.model_type).shortName
+      : "—";
   const runBModelLabel =
     mode === "compare" && runBMetaState.status === "ready"
-      ? runBMetaState.data.model_type
+      ? getModelPresentation(runBMetaState.data.model_type).shortName
       : null;
+  const datasetLabel =
+    runMetaState.status === "ready"
+      ? formatDatasetName(
+          runMetaState.data.dataset.subset ??
+            runMetaState.data.dataset.dataset_name
+        )
+      : "—";
 
   return (
     <section className="card" aria-labelledby="step-2-heading">
       <div className="card-header">
         <div>
-          <p className="wf-step-kicker">
-            STEPS 2–4 · CONFIGURE, VALIDATE &amp; EXECUTE
-          </p>
+          <p className="wf-step-kicker">STEP 2 · REVIEW &amp; RUN</p>
           <h2 id="step-2-heading" className="card-title">
             Analysis Configuration
           </h2>
           <p className="card-subtitle">
-            Review your active selection, verify readiness, and run{" "}
-            <code className="mono">POST /score</code> against the saved validation
-            threshold.
+            Confirm your data source, channel, and detector before running
+            anomaly detection.
           </p>
-        </div>
-
-        <div className="mode-toggle-group" role="group" aria-label="Scoring mode">
-          <button
-            type="button"
-            className={`btn btn--sm${mode === "single" ? " btn--active" : ""}`}
-            aria-pressed={mode === "single"}
-            onClick={() => onChangeMode("single")}
-          >
-            Single Run
-          </button>
-          <button
-            type="button"
-            className={`btn btn--sm${mode === "compare" ? " btn--active" : ""}`}
-            aria-pressed={mode === "compare"}
-            onClick={() => onChangeMode("compare")}
-          >
-            Compare Two Runs
-          </button>
         </div>
       </div>
 
@@ -188,30 +179,29 @@ export function AnalysisConfiguration({
           <dd className="mono">
             {telemetrySource === "upload"
               ? uploadedTelemetry
-                ? `Custom Upload (${uploadedTelemetry.filename})`
-                : "Custom Upload (no file loaded)"
-              : "NASA SMAP/MSL (held-out test split)"}
+                ? `Upload (${uploadedTelemetry.filename})`
+                : "Upload (no file loaded)"
+              : "NASA Benchmark"}
           </dd>
         </div>
         <div>
-          <dt>{mode === "compare" ? "Run A" : "Model Run"}</dt>
-          <dd className="mono">
-            {selectedRunId ? `${selectedRunId} (${runModelLabel})` : "None selected"}
-          </dd>
+          <dt>Dataset</dt>
+          <dd className="mono">{datasetLabel}</dd>
         </div>
-        {mode === "compare" ? (
-          <div>
-            <dt>Run B</dt>
-            <dd className="mono">
-              {selectedRunBId
-                ? `${selectedRunBId} (${runBModelLabel ?? "—"})`
-                : "None selected"}
-            </dd>
-          </div>
-        ) : null}
         <div>
           <dt>Channel</dt>
           <dd className="mono">{selectedChannelId || "None selected"}</dd>
+        </div>
+        <div>
+          <dt>{mode === "compare" ? "Selected Models" : "Selected Trained Model"}</dt>
+          <dd className="mono">
+            {selectedRunId
+              ? `${runModelLabel} (${selectedRunId})`
+              : "None selected"}
+            {mode === "compare" && selectedRunBId
+              ? ` vs ${runBModelLabel ?? "—"} (${selectedRunBId})`
+              : ""}
+          </dd>
         </div>
       </dl>
 
@@ -273,10 +263,10 @@ export function AnalysisConfiguration({
             onClick={onRunScoring}
           >
             {isScoringBusy
-              ? "Scoring..."
+              ? "Running..."
               : mode === "compare"
                 ? "Compare Runs"
-                : "Score Channel"}
+                : "RUN ANOMALY DETECTION"}
           </button>
 
           {isScoringBusy ? (
@@ -288,11 +278,32 @@ export function AnalysisConfiguration({
               Cancel
             </button>
           ) : null}
+        </div>
+
+        <div className="wf-secondary-controls">
+          <div className="mode-toggle-group" role="group" aria-label="Scoring mode">
+            <button
+              type="button"
+              className={`btn btn--sm${mode === "single" ? " btn--active" : ""}`}
+              aria-pressed={mode === "single"}
+              onClick={() => onChangeMode("single")}
+            >
+              Single Run
+            </button>
+            <button
+              type="button"
+              className={`btn btn--sm${mode === "compare" ? " btn--active" : ""}`}
+              aria-pressed={mode === "compare"}
+              onClick={() => onChangeMode("compare")}
+            >
+              Compare Two Runs
+            </button>
+          </div>
 
           {mode === "single" ? (
             <button
               type="button"
-              className="btn"
+              className="btn btn--sm"
               disabled={!canScore || isReplayBusy}
               onClick={onRunReplay}
             >

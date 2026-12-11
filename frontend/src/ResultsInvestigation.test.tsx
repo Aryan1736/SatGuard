@@ -214,9 +214,10 @@ describe("Results & Anomaly Investigation (Phase 5)", () => {
     expect(
       screen.getByText(/2 anomalous intervals detected/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/SMAP · P-1/i)).toBeInTheDocument();
-    expect(screen.getByText(/Peak 3.2000/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 overlapping · 1 missed/i)).toBeInTheDocument();
+    expect(screen.getByText("P-1")).toBeInTheDocument();
+    expect(screen.getByText(/\(SMAP\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/3\.2000/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 overlapping reference · 1 reference missed/i)).toBeInTheDocument();
     expect(screen.getByText(/Run F1:/i)).toBeInTheDocument();
     expect(
       screen.getByText(/not failure probabilities/i)
@@ -246,9 +247,9 @@ describe("Results & Anomaly Investigation (Phase 5)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Within Threshold")).toBeInTheDocument();
     expect(
-      screen.getByText(/Zero detections is a valid outcome/i)
+      screen.getByText(/below the detection threshold/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/Unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/Excluded channel/i)).toBeInTheDocument();
   });
 
   it("renders ScoreTimelineChart with interactive interval selection", () => {
@@ -285,9 +286,8 @@ describe("Results & Anomaly Investigation (Phase 5)", () => {
       />
     );
 
-    expect(screen.getByText(/Overlap \(2 steps\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/\+1 steps/i)).toBeInTheDocument();
-    expect(screen.getByText("No GT Overlap")).toBeInTheDocument();
+    expect(screen.getByText(/Overlap \(2 steps, \+1d\)/i)).toBeInTheDocument();
+    expect(screen.getByText("No Ref Overlap")).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export JSON" })).toBeInTheDocument();
@@ -358,7 +358,7 @@ describe("Results & Anomaly Investigation (Phase 5)", () => {
       />
     );
     expect(
-      screen.getByText(/Replaying telemetry chronologically/i)
+      screen.getByText(/Preparing chronological replay/i)
     ).toBeInTheDocument();
 
     rerender(
@@ -582,7 +582,7 @@ describe("Results & Anomaly Investigation (Phase 5)", () => {
     );
 
     const scoreBtn = await screen.findByRole("button", {
-      name: "Score Channel",
+      name: "RUN ANOMALY DETECTION",
     });
     await waitFor(() => expect(scoreBtn).toBeEnabled());
     fireEvent.click(scoreBtn);

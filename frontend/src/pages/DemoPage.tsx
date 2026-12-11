@@ -2,19 +2,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiClient } from "../api/client";
 import type { DemoScenarioResponse, ScoreResponse } from "../api/types";
-import { GuidedOnboarding } from "../components/demo/GuidedOnboarding";
 import {
   IntervalInvestigationPanel,
   type InvestigationLoadState,
 } from "../components/telemetry/IntervalInvestigationPanel";
 import { IntervalsTableCard } from "../components/telemetry/IntervalsTableCard";
 import { ScoreTimelineChart } from "../components/telemetry/ScoreTimelineChart";
+import { computeIntervalGroundTruthSummary } from "../utils/intervalOverlap";
 import "../styles/landing.css";
 import "../styles/overview.css";
 import "../styles/telemetry.css";
 import "../styles/demo.css";
 
-const ONBOARDING_STORAGE_KEY = "satguard.demo.onboardingDismissed";
+type DemoStage = 1 | 2 | 3 | 4 | 5;
+
+const DEMO_STAGES: ReadonlyArray<{ id: DemoStage; num: string; label: string }> = [
+  { id: 1, num: "01", label: "Introduction" },
+  { id: 2, num: "02", label: "Analysis" },
+  { id: 3, num: "03", label: "Results" },
+  { id: 4, num: "04", label: "Investigation" },
+  { id: 5, num: "05", label: "Technical Details" },
+];
 
 type DemoFailureKind =
   | "backend_unavailable"
@@ -63,7 +71,7 @@ function classifyApiError(
         whySeeingThis:
           "The artifact directory (model.pkl, scaler.json, or threshold.json) may have been moved, deleted, or excluded from this environment.",
         whatToDoNext:
-          "Reload the demo scenario to resolve an available artifact, or inspect discovered runs on Mission Control Overview.",
+          "Reload the demo scenario to resolve an available artifact, or inspect discovered runs on Mission Overview.",
       };
     }
 
@@ -78,7 +86,7 @@ function classifyApiError(
         whySeeingThis:
           "The telemetry feature count or sequence length may not match the saved scaler and window configuration.",
         whatToDoNext:
-          "Reload the demo scenario to fetch a matching telemetry and artifact pair, or switch to Telemetry & Scoring for custom inspection.",
+          "Reload the demo scenario to fetch a matching telemetry and artifact pair, or switch to Analyze Telemetry for custom inspection.",
       };
     }
 
@@ -103,18 +111,11 @@ function classifyApiError(
   };
 }
 
-function readInitialOnboardingOpen(): boolean {
-  try {
-    return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true";
-  } catch {
-    return true;
-  }
-}
-
 export function DemoPage() {
-  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
-    readInitialOnboardingOpen
-  );
+  const [activeStage, setActiveStage] = useState<DemoStage>(1);
+  const [showInvestigationExplorer, setShowInvestigationExplorer] =
+    useState<boolean>(false);
+
   const [scenarioState, setScenarioState] = useState<
     | { status: "loading" }
     | { status: "ready"; data: DemoScenarioResponse }
@@ -136,7 +137,6 @@ export function DemoPage() {
       data: null,
       error: null,
     });
-  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
   const scenarioAbortRef = useRef<AbortController | null>(null);
   const scoreAbortRef = useRef<AbortController | null>(null);
@@ -145,24 +145,6 @@ export function DemoPage() {
   const scoreReqIdRef = useRef(0);
   const investigateReqIdRef = useRef(0);
   const investigationPanelRef = useRef<HTMLElement | null>(null);
-
-  const handleDismissOnboarding = () => {
-    setOnboardingOpen(false);
-    try {
-      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
-    } catch {
-      // Ignore storage failures in restricted environments.
-    }
-  };
-
-  const handleReopenOnboarding = () => {
-    setOnboardingOpen(true);
-    try {
-      window.localStorage.removeItem(ONBOARDING_STORAGE_KEY);
-    } catch {
-      // Ignore storage failures.
-    }
-  };
 
   const loadScenario = useCallback(async () => {
     scenarioAbortRef.current?.abort();
@@ -242,11 +224,15 @@ export function DemoPage() {
             context_before_steps: 50,
             context_after_steps: 50,
             top_k_channels: 5,
-            include_ground_truth: scenario.ground_truth_available && !scenario.is_synthetic,
+            include_ground_truth:
+              scenario.ground_truth_available && !scenario.is_synthetic,
           },
           controller.signal
         );
-        if (controller.signal.aborted || reqId !== investigateReqIdRef.current) {
+        if (
+          controller.signal.aborted ||
+          reqId !== investigateReqIdRef.current
+        ) {
           return;
         }
         const firstReport = report.reports[0];
@@ -269,7 +255,10 @@ export function DemoPage() {
           error: null,
         });
       } catch (err) {
-        if (controller.signal.aborted || reqId !== investigateReqIdRef.current) {
+        if (
+          controller.signal.aborted ||
+          reqId !== investigateReqIdRef.current
+        ) {
           return;
         }
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -309,6 +298,7 @@ export function DemoPage() {
     const reqId = ++scoreReqIdRef.current;
 
     setScoreState({ status: "running" });
+    setShowInvestigationExplorer(false);
     setInvestigationState({
       status: "idle",
       intervalIndex: null,
@@ -329,6 +319,7 @@ export function DemoPage() {
         return;
       }
       setScoreState({ status: "completed", data: result });
+      setActiveStage(3);
       if (result.intervals.length > 0) {
         void runInvestigation(scenario, 0);
       }
@@ -346,6 +337,30 @@ export function DemoPage() {
     }
   }, [runInvestigation, scenarioState]);
 
+  const handleRestartDemo = useCallback(() => {
+    scoreAbortRef.current?.abort();
+    investigateAbortRef.current?.abort();
+    setScoreState({ status: "idle" });
+    setInvestigationState({
+      status: "idle",
+      intervalIndex: null,
+      data: null,
+      error: null,
+    });
+    setShowInvestigationExplorer(false);
+    setActiveStage(1);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, []);
+
+  const goToStage = useCallback((stage: DemoStage) => {
+    setActiveStage(stage);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, []);
+
   const feature0Series = useMemo(() => {
     if (scenarioState.status !== "ready" || !scenarioState.data.telemetry) {
       return undefined;
@@ -353,12 +368,39 @@ export function DemoPage() {
     return scenarioState.data.telemetry.map((row) => row[0] ?? 0);
   }, [scenarioState]);
 
-  const peakOverallScore = useMemo(() => {
-    if (scoreState.status !== "completed" || scoreState.data.timestep_scores.length === 0) {
+  const analysisCompleted = scoreState.status === "completed";
+
+  const selectedIntervalIdx = useMemo(() => {
+    if (scoreState.status !== "completed" || scoreState.data.intervals.length === 0) {
       return null;
     }
-    return Math.max(...scoreState.data.timestep_scores);
-  }, [scoreState]);
+    const idx = investigationState.intervalIndex ?? 0;
+    return idx >= 0 && idx < scoreState.data.intervals.length ? idx : 0;
+  }, [investigationState.intervalIndex, scoreState]);
+
+  const selectedInterval = useMemo(() => {
+    if (
+      scoreState.status !== "completed" ||
+      selectedIntervalIdx === null
+    ) {
+      return null;
+    }
+    return scoreState.data.intervals[selectedIntervalIdx] ?? null;
+  }, [scoreState, selectedIntervalIdx]);
+
+  const selectedIntervalHasGtOverlap = useMemo(() => {
+    if (
+      !selectedInterval ||
+      scenarioState.status !== "ready" ||
+      !scenarioState.data.ground_truth_available
+    ) {
+      return null;
+    }
+    return computeIntervalGroundTruthSummary(
+      selectedInterval,
+      scenarioState.data.ground_truth_intervals
+    ).overlaps;
+  }, [selectedInterval, scenarioState]);
 
   const renderFailureCard = (failure: DemoFailureInfo, onRetry: () => void) => (
     <section
@@ -366,7 +408,7 @@ export function DemoPage() {
       role="alert"
       aria-live="polite"
     >
-      <p className="ts-kicker">DEMO STATUS · ACTION NEEDED</p>
+      <p className="demo-eyebrow">ACTION NEEDED</p>
       <h2 className="demo-state-title">{failure.title}</h2>
       <div className="demo-failure-grid">
         <div>
@@ -396,440 +438,984 @@ export function DemoPage() {
     </section>
   );
 
+  const isStageAccessible = (stageId: DemoStage) => {
+    if (stageId <= 2) return true;
+    return analysisCompleted;
+  };
+
   return (
-    <>
-            <header className="ov-page-header">
-              <div className="ov-page-header-row">
-                <div>
-                  <p className="ts-kicker">DEMO MODE · GUIDED EXAMPLE</p>
-                  <h1 className="ov-page-title">
-                    Interactive Spacecraft Telemetry Demo
-                  </h1>
-                  <p className="ov-page-description">
-                    Run real SatGuard anomaly detection on a preconfigured
-                    telemetry stream—no model training, YAML setup, or manual
-                    dataset download required.
-                  </p>
-                </div>
+    <div className="demo-page">
+      <header className="ov-page-header">
+        <div className="ov-page-header-row">
+          <div>
+            <h1 className="ov-page-title">Demo Mode</h1>
+            <p className="ov-page-description">
+              A guided walkthrough showing how SatGuard detects and explains
+              unusual patterns in spacecraft telemetry.
+            </p>
+          </div>
 
-                <div className="ov-quick-actions">
-                  <Link
-                    to="/telemetry"
-                    className="ts-split-btn ts-split-btn--light"
-                  >
-                    <span className="ts-split-label">Advanced Workspace</span>
-                    <span
-                      className="ts-split-arrow ts-split-arrow--accent"
-                      aria-hidden="true"
-                    >
-                      →
-                    </span>
-                  </Link>
-                </div>
-              </div>
-            </header>
-
-            <GuidedOnboarding
-              isOpen={onboardingOpen}
-              onDismiss={handleDismissOnboarding}
-              onReopen={handleReopenOnboarding}
-            />
-
-            {/* State 2: Demo data loading */}
-            {scenarioState.status === "loading" ? (
-              <section
-                className="demo-state-card"
-                aria-live="polite"
-                aria-busy="true"
+          <div className="ov-quick-actions">
+            {activeStage > 1 || analysisCompleted ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={handleRestartDemo}
               >
-                <p className="ts-kicker">LOADING DEMO SCENARIO</p>
-                <h2 className="demo-state-title">
-                  Checking available spacecraft telemetry and model artifacts...
-                </h2>
-                <p className="demo-state-copy">
-                  SatGuard is querying the backend API for a verified,
-                  self-contained example scenario.
-                </p>
-              </section>
+                Restart Demonstration
+              </button>
             ) : null}
+            <Link to="/telemetry" className="btn">
+              Advanced Workspace
+            </Link>
+          </div>
+        </div>
+      </header>
 
-            {/* State 7/8/9/10: Backend unavailable or scenario load error */}
-            {scenarioState.status === "error"
-              ? renderFailureCard(scenarioState.failure, loadScenario)
-              : null}
+      {/* 5-Stage Progress Indicator */}
+      <nav
+        className="demo-stepper"
+        aria-label="Demonstration progress"
+      >
+        {DEMO_STAGES.map((stage) => {
+          const isCurrent = activeStage === stage.id;
+          const accessible = isStageAccessible(stage.id);
+          const isDone =
+            stage.id < activeStage ||
+            (stage.id === 2 && analysisCompleted) ||
+            (stage.id === 3 && analysisCompleted && activeStage > 3);
 
-            {/* State 3: Demo prerequisites unavailable */}
-            {scenarioState.status === "unavailable" ? (
-              <section className="demo-state-card demo-state-card--warn" role="status">
-                <p className="ts-kicker">DEMO PREREQUISITES UNAVAILABLE</p>
-                <h2 className="demo-state-title">
-                  No demo model artifact is ready on the backend yet
-                </h2>
-                <div className="demo-failure-grid">
+          return (
+            <button
+              key={stage.id}
+              type="button"
+              disabled={!accessible}
+              aria-current={isCurrent ? "step" : undefined}
+              className={`demo-step${
+                isCurrent ? " demo-step--active" : ""
+              }${isDone && !isCurrent ? " demo-step--done" : ""}${
+                !accessible ? " demo-step--locked" : ""
+              }`}
+              onClick={() => {
+                if (accessible) {
+                  goToStage(stage.id);
+                }
+              }}
+            >
+              <span className="demo-step-num mono">{stage.num}</span>
+              <span className="demo-step-label">{stage.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Immediate backend/prerequisite errors stay visible on Stages 1 & 2 */}
+      {scenarioState.status === "error" && activeStage <= 2
+        ? renderFailureCard(scenarioState.failure, loadScenario)
+        : null}
+
+      {scenarioState.status === "unavailable" && activeStage <= 2 ? (
+        <section className="demo-state-card demo-state-card--warn" role="status">
+          <p className="demo-eyebrow">PREREQUISITES NEEDED</p>
+          <h2 className="demo-state-title">
+            No demo model artifact is ready on the backend yet
+          </h2>
+          <div className="demo-failure-grid">
+            <div>
+              <h3 className="demo-failure-label">What happened</h3>
+              <p className="demo-failure-copy">
+                {scenarioState.data.unavailable_reason ??
+                  "The backend did not find a compatible model artifact for Demo Mode."}
+              </p>
+            </div>
+            <div>
+              <h3 className="demo-failure-label">Why you are seeing this</h3>
+              <p className="demo-failure-copy">
+                In a fresh checkout, model artifacts and NASA datasets are not
+                checked into Git. Demo Mode requires either NASA SMAP artifacts
+                or the deterministic synthetic demo artifact.
+              </p>
+            </div>
+            <div>
+              <h3 className="demo-failure-label">What you can do next</h3>
+              <p className="demo-failure-copy">
+                Generate the self-contained synthetic demo artifact in a few
+                seconds, then click Retry:
+              </p>
+              {scenarioState.data.recovery_hint ? (
+                <pre className="demo-command-box mono">
+                  {scenarioState.data.recovery_hint}
+                </pre>
+              ) : null}
+            </div>
+          </div>
+          <div className="demo-state-actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={loadScenario}
+            >
+              Retry
+            </button>
+            <Link to="/overview" className="btn">
+              Inspect System Overview
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
+      {/* STAGE 1: INTRODUCTION */}
+      {activeStage === 1 ? (
+        <section
+          className="demo-stage-card demo-hero-card"
+          aria-labelledby="demo-intro-heading"
+        >
+          <div className="demo-hero-grid">
+            <div className="demo-hero-copy">
+              <div className="demo-provenance-row">
+                <span className="demo-eyebrow">
+                  PRECONFIGURED RESEARCH DEMONSTRATION
+                </span>
+                {scenarioState.status === "ready" ? (
+                  <span
+                    className={`demo-provenance-badge ${
+                      scenarioState.data.is_synthetic
+                        ? "demo-provenance-badge--synthetic"
+                        : "demo-provenance-badge--nasa"
+                    }`}
+                  >
+                    {scenarioState.data.provenance_label ??
+                      (scenarioState.data.is_synthetic
+                        ? "Synthetic / Simulated Demo Data"
+                        : "NASA SMAP Benchmark Data")}
+                  </span>
+                ) : null}
+              </div>
+
+              <h2 id="demo-intro-heading" className="demo-hero-title">
+                Can AI detect unusual behaviour in a spacecraft?
+              </h2>
+              <p className="demo-hero-desc">
+                Spacecraft continuously generate thousands of sensor readings.
+                SatGuard uses machine learning to identify unusual patterns in
+                this telemetry and highlight intervals that deserve further
+                investigation.
+              </p>
+
+              <ul className="demo-intro-points">
+                <li>
+                  <strong>Continuous telemetry:</strong> Spacecraft generate
+                  continuous sensor readings over time.
+                </li>
+                <li>
+                  <strong>Pattern recognition:</strong> Machine learning
+                  identifies deviations from normal behaviour.
+                </li>
+                <li>
+                  <strong>Focused review:</strong> SatGuard highlights unusual
+                  intervals for investigation.
+                </li>
+              </ul>
+
+              <div className="demo-stage-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary demo-cta-btn"
+                  onClick={() => goToStage(2)}
+                >
+                  START DEMONSTRATION
+                </button>
+                {analysisCompleted ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => goToStage(3)}
+                  >
+                    View Results
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="demo-hero-visual" aria-hidden="true">
+              <svg
+                viewBox="0 0 320 220"
+                className="demo-hero-svg"
+              >
+                <defs>
+                  <linearGradient
+                    id="demoOrbitGrad"
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <stop offset="0%" stopColor="#F25C38" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#F25C38" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                {/* Subtle orbital grid */}
+                <line x1="20" y1="55" x2="300" y2="55" stroke="#272C3A" strokeWidth="1" />
+                <line x1="20" y1="110" x2="300" y2="110" stroke="#272C3A" strokeWidth="1" />
+                <line x1="20" y1="165" x2="300" y2="165" stroke="#272C3A" strokeWidth="1" />
+                {/* Highlighted anomaly band */}
+                <rect
+                  x="176"
+                  y="34"
+                  width="54"
+                  height="152"
+                  fill="url(#demoOrbitGrad)"
+                  stroke="#F25C38"
+                  strokeOpacity="0.45"
+                  strokeWidth="1"
+                  rx="2"
+                />
+                {/* Threshold dashed line */}
+                <line
+                  x1="20"
+                  y1="78"
+                  x2="300"
+                  y2="78"
+                  stroke="#F59E0B"
+                  strokeWidth="1.2"
+                  strokeDasharray="4 4"
+                />
+                {/* Telemetry signal */}
+                <polyline
+                  fill="none"
+                  stroke="#F4F4F6"
+                  strokeWidth="2"
+                  points="20,124 44,120 68,128 92,116 116,122 140,118 164,125 184,92 198,48 214,62 228,118 252,122 276,119 300,121"
+                />
+                <circle cx="198" cy="48" r="4.5" fill="#F25C38" />
+                <text
+                  x="203"
+                  y="26"
+                  textAnchor="middle"
+                  fill="#F25C38"
+                  fontSize="9.5"
+                  fontFamily="var(--font-mono)"
+                >
+                  ANOMALY FLAGGED
+                </text>
+              </svg>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* STAGE 2: HOW IT WORKS & RUN ANALYSIS */}
+      {activeStage === 2 ? (
+        <section
+          className="demo-stage-card"
+          aria-labelledby="demo-analysis-heading"
+        >
+          <div className="demo-stage-header">
+            <span className="demo-eyebrow">STAGE 02 · HOW IT WORKS</span>
+            <h2 id="demo-analysis-heading" className="demo-stage-title">
+              How SatGuard analyzes spacecraft telemetry
+            </h2>
+            <p className="demo-stage-desc">
+              Before running the live model, here is what happens behind the
+              scenes in three steps.
+            </p>
+          </div>
+
+          <div className="demo-process-grid">
+            <div className="demo-process-card">
+              <span className="demo-process-num mono">STEP 01</span>
+              <h3>Telemetry Input</h3>
+              <p>
+                Historical spacecraft sensor readings are provided to SatGuard
+                {scenarioState.status === "ready" && scenarioState.data.n_timesteps
+                  ? ` (${scenarioState.data.n_timesteps.toLocaleString()} sequential measurements).`
+                  : "."}
+              </p>
+            </div>
+
+            <div className="demo-process-card">
+              <span className="demo-process-num mono">STEP 02</span>
+              <h3>AI Analysis</h3>
+              <p>
+                A pretrained anomaly-detection model evaluates telemetry patterns
+                and scores how strongly each moment deviates from normal
+                behaviour.
+              </p>
+            </div>
+
+            <div className="demo-process-card">
+              <span className="demo-process-num mono">STEP 03</span>
+              <h3>Anomaly Detection</h3>
+              <p>
+                Unusual intervals are flagged wherever the anomaly score rises
+                above the model&apos;s learned detection threshold.
+              </p>
+            </div>
+          </div>
+
+          {scenarioState.status === "loading" ? (
+            <div
+              className="demo-inline-status"
+              aria-live="polite"
+              aria-busy="true"
+            >
+              <p className="demo-state-title">
+                Checking available spacecraft telemetry and model artifacts...
+              </p>
+              <p className="demo-state-copy">
+                SatGuard is preparing the preconfigured telemetry example on the
+                backend.
+              </p>
+            </div>
+          ) : null}
+
+          {scoreState.status === "running" ? (
+            <div
+              className="demo-inline-status"
+              aria-live="polite"
+              aria-busy="true"
+            >
+              <p className="demo-state-title">
+                Analyzing spacecraft sensor readings...
+              </p>
+              <p className="demo-state-copy">
+                Running live anomaly detection on the backend and comparing
+                scores against the detection threshold.
+              </p>
+            </div>
+          ) : null}
+
+          {scoreState.status === "error"
+            ? renderFailureCard(scoreState.failure, handleRunDemo)
+            : null}
+
+          <div className="demo-stage-footer">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => goToStage(1)}
+            >
+              Previous
+            </button>
+
+            <div className="demo-stage-actions">
+              {scenarioState.status === "ready" ? (
+                <button
+                  type="button"
+                  className="btn btn--primary demo-cta-btn"
+                  onClick={handleRunDemo}
+                  disabled={scoreState.status === "running"}
+                >
+                  {scoreState.status === "running"
+                    ? "Running Analysis..."
+                    : analysisCompleted
+                      ? "Re-run Analysis"
+                      : "RUN ANALYSIS"}
+                </button>
+              ) : null}
+              {analysisCompleted ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => goToStage(3)}
+                >
+                  Continue to Results
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* STAGE 3: UNDERSTAND THE RESULTS */}
+      {activeStage === 3 && scoreState.status === "completed" ? (
+        <section
+          className="demo-stage-card"
+          aria-labelledby="demo-results-heading"
+        >
+          <div className="demo-stage-header">
+            <span className="demo-eyebrow">STAGE 03 · UNDERSTAND THE RESULTS</span>
+            <h2 id="demo-results-heading" className="demo-stage-title">
+              {scoreState.data.intervals.length === 0
+                ? "No unusual intervals exceeded the detection threshold"
+                : `SatGuard identified ${scoreState.data.intervals.length} unusual time interval${
+                    scoreState.data.intervals.length === 1 ? "" : "s"
+                  } in the spacecraft telemetry.`}
+            </h2>
+            <p className="demo-stage-desc">
+              {scoreState.data.intervals.length === 0
+                ? "Every reading stayed below the cutoff, meaning no intervals were flagged as anomalous."
+                : "Each flagged interval marks a contiguous period where the model saw patterns that differed from normal training data."}
+            </p>
+          </div>
+
+          <div className="demo-kpi-grid">
+            <div className="demo-kpi-card">
+              <span className="demo-kpi-label">Flagged Anomaly Intervals</span>
+              <span className="demo-kpi-value mono">
+                {scoreState.data.intervals.length}
+              </span>
+              <span className="demo-kpi-hint">
+                Periods where scores exceeded the threshold
+              </span>
+            </div>
+
+            <div className="demo-kpi-card">
+              <span className="demo-kpi-label">
+                Telemetry Samples Evaluated
+              </span>
+              <span className="demo-kpi-value mono">
+                {scoreState.data.n_timesteps.toLocaleString()}
+              </span>
+              <span className="demo-kpi-hint">
+                Sequential sensor readings analyzed
+              </span>
+            </div>
+
+            <div className="demo-kpi-card">
+              <span className="demo-kpi-label">Detection Threshold</span>
+              <span className="demo-kpi-value mono">
+                {scoreState.data.threshold.toFixed(3)}
+              </span>
+              <span className="demo-kpi-hint">
+                Cutoff above which readings are flagged
+              </span>
+            </div>
+
+            <div className="demo-kpi-card">
+              <span className="demo-kpi-label">Spacecraft / Dataset</span>
+              <span className="demo-kpi-value">
+                {scenarioState.status === "ready"
+                  ? scenarioState.data.spacecraft ?? "Spacecraft"
+                  : "Spacecraft"}
+              </span>
+              <span className="demo-kpi-hint">
+                {scenarioState.status === "ready" &&
+                scenarioState.data.is_synthetic
+                  ? "Synthetic demo fixture"
+                  : "Preconfigured NASA benchmark"}
+              </span>
+            </div>
+          </div>
+
+          {scoreState.data.intervals.length === 0 ? (
+            <div className="demo-inline-status" role="status">
+              <p className="demo-state-title">
+                Zero intervals crossed the threshold (
+                {scoreState.data.threshold.toFixed(4)})
+              </p>
+              <p className="demo-state-copy">
+                This means no window exceeded the validation cutoff. Inspect the
+                chart below to see how close anomaly scores came to the dashed
+                threshold line.
+              </p>
+            </div>
+          ) : null}
+
+          <div className="demo-chart-guide">
+            <p className="demo-chart-guide-copy">
+              <strong>What to look for:</strong> Look for orange shaded regions
+              where the anomaly score rises above the dashed threshold line.
+              Click any highlighted interval to inspect it in detail.
+            </p>
+            <div className="demo-legend-row" aria-label="Chart legend">
+              <span className="demo-legend-item">
+                <span className="demo-legend-swatch demo-legend-swatch--signal" />
+                Observed spacecraft sensor readings
+              </span>
+              <span className="demo-legend-item">
+                <span className="demo-legend-swatch demo-legend-swatch--anomaly" />
+                Unusual intervals identified by AI
+              </span>
+              <span className="demo-legend-item">
+                <span className="demo-legend-swatch demo-legend-swatch--threshold" />
+                Detection threshold
+              </span>
+            </div>
+          </div>
+
+          <div className="demo-chart-wrap">
+            <ScoreTimelineChart
+              timestepScores={scoreState.data.timestep_scores}
+              threshold={scoreState.data.threshold}
+              modelIntervals={scoreState.data.intervals}
+              groundTruthIntervals={
+                scenarioState.status === "ready"
+                  ? scenarioState.data.ground_truth_intervals
+                  : []
+              }
+              groundTruthAvailable={
+                scenarioState.status === "ready"
+                  ? scenarioState.data.ground_truth_available
+                  : false
+              }
+              telemetryFeatureSeries={feature0Series}
+              featureIndex={0}
+              selectedIntervalIndex={investigationState.intervalIndex}
+              onSelectInterval={(idx) => {
+                if (scenarioState.status === "ready") {
+                  void runInvestigation(scenarioState.data, idx);
+                }
+              }}
+            />
+          </div>
+
+          <div className="demo-stage-footer">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => goToStage(2)}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => goToStage(4)}
+            >
+              Continue to Investigation
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {/* STAGE 4: INVESTIGATE AN ANOMALY */}
+      {activeStage === 4 && scoreState.status === "completed" ? (
+        <section
+          className="demo-stage-card"
+          aria-labelledby="demo-investigate-heading"
+        >
+          <div className="demo-stage-header">
+            <span className="demo-eyebrow">STAGE 04 · INVESTIGATE AN ANOMALY</span>
+            <h2 id="demo-investigate-heading" className="demo-stage-title">
+              Let&apos;s investigate what the AI found.
+            </h2>
+            <p className="demo-stage-desc">
+              Review one flagged interval in plain English, then open the
+              detailed evidence view to inspect surrounding context and sensor
+              contributions.
+            </p>
+          </div>
+
+          {scoreState.data.intervals.length === 0 || !selectedInterval ? (
+            <div className="demo-inline-status" role="status">
+              <p className="demo-state-title">
+                No flagged intervals to investigate
+              </p>
+              <p className="demo-state-copy">
+                Because no interval exceeded the detection threshold, there is no
+                flagged anomaly to inspect. You can still review the technical
+                configuration in Stage 05.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="demo-interval-spotlight">
+                <div className="demo-spotlight-top">
                   <div>
-                    <h3 className="demo-failure-label">What happened</h3>
-                    <p className="demo-failure-copy">
-                      {scenarioState.data.unavailable_reason ??
-                        "The backend did not find a compatible model artifact for Demo Mode."}
+                    <span className="demo-eyebrow">
+                      HIGHLIGHTED INTERVAL {(selectedIntervalIdx ?? 0) + 1} OF{" "}
+                      {scoreState.data.intervals.length}
+                    </span>
+                    <p className="demo-spotlight-summary">
+                      SatGuard identified unusual behaviour during this period.
+                      Its anomaly score exceeded the detection threshold, so the
+                      interval was flagged for further investigation.
                     </p>
                   </div>
-                  <div>
-                    <h3 className="demo-failure-label">Why you are seeing this</h3>
-                    <p className="demo-failure-copy">
-                      In a fresh checkout, model artifacts and NASA datasets are
-                      not checked into Git. Demo Mode requires either the
-                      NASA SMAP artifacts or the deterministic synthetic demo
-                      artifact.
-                    </p>
+
+                  {scoreState.data.intervals.length > 1 ? (
+                    <div className="demo-interval-pager">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={(selectedIntervalIdx ?? 0) <= 0}
+                        onClick={() => {
+                          if (
+                            scenarioState.status === "ready" &&
+                            selectedIntervalIdx !== null &&
+                            selectedIntervalIdx > 0
+                          ) {
+                            void runInvestigation(
+                              scenarioState.data,
+                              selectedIntervalIdx - 1
+                            );
+                          }
+                        }}
+                      >
+                        Previous Interval
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={
+                          (selectedIntervalIdx ?? 0) >=
+                          scoreState.data.intervals.length - 1
+                        }
+                        onClick={() => {
+                          if (
+                            scenarioState.status === "ready" &&
+                            selectedIntervalIdx !== null &&
+                            selectedIntervalIdx <
+                              scoreState.data.intervals.length - 1
+                          ) {
+                            void runInvestigation(
+                              scenarioState.data,
+                              selectedIntervalIdx + 1
+                            );
+                          }
+                        }}
+                      >
+                        Next Interval
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="demo-spotlight-metrics">
+                  <div className="demo-spotlight-metric">
+                    <span className="demo-kpi-label">Time Window</span>
+                    <span className="demo-spotlight-val mono">
+                      Steps {selectedInterval.start_idx} –{" "}
+                      {selectedInterval.end_idx}
+                    </span>
+                    <span className="demo-kpi-hint">
+                      Where the unusual pattern occurred
+                    </span>
                   </div>
-                  <div>
-                    <h3 className="demo-failure-label">What you can do next</h3>
-                    <p className="demo-failure-copy">
-                      Generate the self-contained synthetic demo artifact in a
-                      few seconds, then click Retry:
-                    </p>
-                    {scenarioState.data.recovery_hint ? (
-                      <pre className="demo-command-box mono">
-                        {scenarioState.data.recovery_hint}
-                      </pre>
-                    ) : null}
+
+                  <div className="demo-spotlight-metric">
+                    <span className="demo-kpi-label">Duration</span>
+                    <span className="demo-spotlight-val mono">
+                      {selectedInterval.duration_steps} steps
+                    </span>
+                    <span className="demo-kpi-hint">
+                      Length of the flagged period
+                    </span>
+                  </div>
+
+                  <div className="demo-spotlight-metric">
+                    <span className="demo-kpi-label">Peak Anomaly Score</span>
+                    <span className="demo-spotlight-val mono">
+                      {selectedInterval.max_score.toFixed(3)}
+                    </span>
+                    <span className="demo-kpi-hint">
+                      Highest deviation recorded in this interval
+                    </span>
+                  </div>
+
+                  <div className="demo-spotlight-metric">
+                    <span className="demo-kpi-label">
+                      Compared to Threshold
+                    </span>
+                    <span className="demo-spotlight-val mono">
+                      {scoreState.data.threshold > 0
+                        ? `${(selectedInterval.max_score / scoreState.data.threshold).toFixed(2)}× cutoff`
+                        : `> ${scoreState.data.threshold.toFixed(3)}`}
+                    </span>
+                    <span className="demo-kpi-hint">
+                      Threshold is {scoreState.data.threshold.toFixed(3)}
+                    </span>
+                  </div>
+
+                  <div className="demo-spotlight-metric">
+                    <span className="demo-kpi-label">
+                      Reference Label Overlap
+                    </span>
+                    <span className="demo-spotlight-val">
+                      {selectedIntervalHasGtOverlap === null
+                        ? "Unavailable"
+                        : selectedIntervalHasGtOverlap
+                          ? "Matches known anomaly"
+                          : "No overlap"}
+                    </span>
+                    <span className="demo-kpi-hint">
+                      Comparison with benchmark ground truth
+                    </span>
                   </div>
                 </div>
-                <div className="demo-state-actions">
+
+                <div className="demo-stage-actions">
                   <button
                     type="button"
                     className="btn btn--primary"
-                    onClick={loadScenario}
+                    aria-expanded={showInvestigationExplorer}
+                    onClick={() =>
+                      setShowInvestigationExplorer((prev) => !prev)
+                    }
                   >
-                    Retry
+                    {showInvestigationExplorer
+                      ? "Hide Investigation Evidence"
+                      : "EXPLORE THIS ANOMALY"}
                   </button>
-                  <Link to="/overview" className="btn">
-                    Inspect System Overview
-                  </Link>
                 </div>
-              </section>
+              </div>
+
+              {showInvestigationExplorer && scenarioState.status === "ready" ? (
+                <div className="demo-investigation-wrap">
+                  <IntervalInvestigationPanel
+                    panelRef={investigationPanelRef}
+                    state={investigationState}
+                    totalIntervals={scoreState.data.intervals.length}
+                    channelGroundTruthIntervals={
+                      scenarioState.data.ground_truth_available
+                        ? scenarioState.data.ground_truth_intervals
+                        : undefined
+                    }
+                    contextBeforeSteps={50}
+                    contextAfterSteps={50}
+                    topKChannels={5}
+                    includeGroundTruth={
+                      scenarioState.data.ground_truth_available &&
+                      !scenarioState.data.is_synthetic
+                    }
+                    onSelectInterval={(idx) =>
+                      void runInvestigation(scenarioState.data, idx)
+                    }
+                    onChangeContextBefore={() => {}}
+                    onChangeContextAfter={() => {}}
+                    onChangeTopK={() => {}}
+                    onChangeIncludeGroundTruth={() => {}}
+                    onRefresh={() => {
+                      if (investigationState.intervalIndex !== null) {
+                        void runInvestigation(
+                          scenarioState.data,
+                          investigationState.intervalIndex
+                        );
+                      }
+                    }}
+                    onClose={() => setShowInvestigationExplorer(false)}
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
+
+          <div className="demo-stage-footer">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => goToStage(3)}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => goToStage(5)}
+            >
+              Continue to Technical Details
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {/* STAGE 5: ADVANCED TECHNICAL EXPLORATION */}
+      {activeStage === 5 && scoreState.status === "completed" ? (
+        <section
+          className="demo-stage-card"
+          aria-labelledby="demo-technical-heading"
+        >
+          <div className="demo-stage-header">
+            <span className="demo-eyebrow">
+              STAGE 05 · ADVANCED TECHNICAL EXPLORATION
+            </span>
+            <h2 id="demo-technical-heading" className="demo-stage-title">
+              Explore the Technical Details
+            </h2>
+            <p className="demo-stage-desc">
+              Inspect the underlying model configuration, dataset provenance,
+              all detected intervals, and detailed feature attribution evidence.
+              An anomaly score measures unusual temporal behaviour—not a
+              confirmed physical fault or flight-qualified diagnosis.
+            </p>
+          </div>
+
+          <div className="demo-disclosures-stack">
+            <details className="demo-tech-disclosure">
+              <summary className="demo-tech-disclosure-summary">
+                <span>Model Architecture, Dataset Provenance &amp; Configuration</span>
+                <span className="mono demo-disclosure-meta">
+                  {scenarioState.status === "ready"
+                    ? scenarioState.data.model_type
+                    : scoreState.data.model_type}
+                </span>
+              </summary>
+              <div className="demo-tech-disclosure-body">
+                {scenarioState.status === "ready" ? (
+                  <dl className="demo-tech-grid">
+                    <div>
+                      <dt>Model Label</dt>
+                      <dd>
+                        {scenarioState.data.model_label ??
+                          scenarioState.data.model_type}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Model Identifier</dt>
+                      <dd className="mono">{scenarioState.data.model_type}</dd>
+                    </div>
+                    <div>
+                      <dt>Run ID</dt>
+                      <dd className="mono">{scenarioState.data.run_id}</dd>
+                    </div>
+                    <div>
+                      <dt>Channel ID</dt>
+                      <dd className="mono">{scenarioState.data.channel_id}</dd>
+                    </div>
+                    <div>
+                      <dt>Spacecraft</dt>
+                      <dd className="mono">
+                        {scenarioState.data.spacecraft ?? "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Provenance</dt>
+                      <dd className="mono">{scenarioState.data.provenance}</dd>
+                    </div>
+                    <div>
+                      <dt>Threshold Method</dt>
+                      <dd className="mono">
+                        {scoreState.data.threshold_method} (
+                        {scoreState.data.threshold.toFixed(4)})
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Window Configuration</dt>
+                      <dd className="mono">
+                        len={scoreState.data.window_config.window_length},
+                        stride={scoreState.data.window_config.stride},{" "}
+                        {scoreState.data.window_config.label_rule}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Ground Truth Labels</dt>
+                      <dd className="mono">
+                        {scenarioState.data.ground_truth_available
+                          ? `${scenarioState.data.ground_truth_intervals.length} reference event(s)`
+                          : "Unavailable"}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
+              </div>
+            </details>
+
+            {scoreState.data.intervals.length > 0 ? (
+              <details className="demo-tech-disclosure">
+                <summary className="demo-tech-disclosure-summary">
+                  <span>
+                    Detailed Anomaly Intervals &amp; Ground-Truth Comparison
+                  </span>
+                  <span className="mono demo-disclosure-meta">
+                    {scoreState.data.intervals.length} interval
+                    {scoreState.data.intervals.length === 1 ? "" : "s"} · CSV /
+                    JSON
+                  </span>
+                </summary>
+                <div className="demo-tech-disclosure-body demo-tech-disclosure-body--flush">
+                  <IntervalsTableCard
+                    score={scoreState.data}
+                    title="Flagged Anomaly Intervals"
+                    headingId="demo-intervals-heading"
+                    groundTruthIntervals={
+                      scenarioState.status === "ready"
+                        ? scenarioState.data.ground_truth_intervals
+                        : []
+                    }
+                    groundTruthAvailable={
+                      scenarioState.status === "ready"
+                        ? scenarioState.data.ground_truth_available
+                        : false
+                    }
+                    selectedIntervalIndex={investigationState.intervalIndex}
+                    isInvestigating={investigationState.status === "loading"}
+                    onInvestigateInterval={(idx) => {
+                      if (scenarioState.status === "ready") {
+                        void runInvestigation(scenarioState.data, idx);
+                      }
+                    }}
+                  />
+                </div>
+              </details>
             ) : null}
 
-            {/* State 1, 4, 5, 6: Scenario Ready */}
-            {scenarioState.status === "ready" ? (
-              <>
-                <section
-                  className="demo-scenario-card"
-                  aria-labelledby="demo-scenario-title"
-                >
-                  <div className="demo-scenario-top">
-                    <div className="demo-provenance-row">
-                      <span
-                        className={`demo-provenance-badge ${
-                          scenarioState.data.is_synthetic
-                            ? "demo-provenance-badge--synthetic"
-                            : "demo-provenance-badge--nasa"
-                        }`}
-                      >
-                        {scenarioState.data.provenance_label ??
-                          (scenarioState.data.is_synthetic
-                            ? "Synthetic / Simulated Demo Data"
-                            : "NASA SMAP Benchmark Data")}
-                      </span>
-                      <span className="demo-model-badge mono">
-                        Model: {scenarioState.data.model_label ?? scenarioState.data.model_type}
-                      </span>
-                    </div>
-
-                    <h2 id="demo-scenario-title" className="demo-scenario-title">
-                      {scenarioState.data.title}
-                    </h2>
-                    <p className="demo-scenario-desc">
-                      {scenarioState.data.description}
-                    </p>
-                  </div>
-
-                  <div className="demo-scenario-facts">
-                    <div className="demo-fact">
-                      <span className="demo-fact-label">What it represents</span>
-                      <span className="demo-fact-value">
-                        {scenarioState.data.n_timesteps?.toLocaleString()} time
-                        steps across {scenarioState.data.n_features} sensor &amp;
-                        command features.{" "}
-                        {scenarioState.data.feature_note}
-                      </span>
-                    </div>
-                    <div className="demo-fact">
-                      <span className="demo-fact-label">
-                        What happens when you run it
-                      </span>
-                      <span className="demo-fact-value">
-                        Your browser sends this telemetry to{" "}
-                        <code className="mono">POST /score</code>. The backend
-                        applies the pre-fitted scaler, scores sliding windows,
-                        and flags intervals above the validation threshold.
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="demo-scenario-actions">
-                    <button
-                      type="button"
-                      className="ts-split-btn ts-split-btn--accent"
-                      onClick={handleRunDemo}
-                      disabled={scoreState.status === "running"}
-                    >
-                      <span className="ts-split-label">
-                        {scoreState.status === "running"
-                          ? "Running Analysis..."
-                          : scoreState.status === "completed"
-                            ? "Re-run Demo Analysis"
-                            : "Run Demo Analysis"}
-                      </span>
-                      <span
-                        className="ts-split-arrow ts-split-arrow--dark"
-                        aria-hidden="true"
-                      >
-                        →
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn"
-                      aria-expanded={showTechnicalDetails}
-                      onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                    >
-                      {showTechnicalDetails
-                        ? "Hide Technical Details"
-                        : "Show Technical Details"}
-                    </button>
-                  </div>
-
-                  {showTechnicalDetails ? (
-                    <div className="demo-tech-details">
-                      <dl className="demo-tech-grid">
-                        <div>
-                          <dt>Run ID</dt>
-                          <dd className="mono">{scenarioState.data.run_id}</dd>
-                        </div>
-                        <div>
-                          <dt>Channel ID</dt>
-                          <dd className="mono">{scenarioState.data.channel_id}</dd>
-                        </div>
-                        <div>
-                          <dt>Spacecraft</dt>
-                          <dd className="mono">{scenarioState.data.spacecraft ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Provenance</dt>
-                          <dd className="mono">{scenarioState.data.provenance}</dd>
-                        </div>
-                        <div>
-                          <dt>Ground Truth Labels</dt>
-                          <dd className="mono">
-                            {scenarioState.data.ground_truth_available
-                              ? `${scenarioState.data.ground_truth_intervals.length} reference event(s)`
-                              : "Unavailable"}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-                  ) : null}
-                </section>
-
-                {/* State 4: Analysis running */}
-                {scoreState.status === "running" ? (
-                  <section
-                    className="demo-state-card"
-                    aria-live="polite"
-                    aria-busy="true"
-                  >
-                    <p className="ts-kicker">ANALYSIS RUNNING</p>
-                    <h2 className="demo-state-title">
-                      Scoring telemetry windows against validation threshold...
-                    </h2>
-                    <p className="demo-state-copy">
-                      Executing real inference on{" "}
-                      <code className="mono">{scenarioState.data.run_id}</code>{" "}
-                      for channel{" "}
-                      <code className="mono">{scenarioState.data.channel_id}</code>.
-                    </p>
-                  </section>
-                ) : null}
-
-                {/* State 7/8/9/10: Scoring error */}
-                {scoreState.status === "error"
-                  ? renderFailureCard(scoreState.failure, handleRunDemo)
-                  : null}
-
-                {/* State 5 & 6: Analysis completed */}
-                {scoreState.status === "completed" ? (
-                  <div className="demo-results-stack">
-                    {/* Plain-language results summary */}
-                    <section
-                      className="demo-summary-card"
-                      aria-labelledby="demo-summary-heading"
-                    >
-                      <p className="ts-kicker">ANALYSIS RESULTS · PLAIN-LANGUAGE SUMMARY</p>
-                      <h2 id="demo-summary-heading" className="demo-summary-title">
-                        {scoreState.data.intervals.length === 0
-                          ? "No unusual intervals exceeded the detection threshold"
-                          : `SatGuard flagged ${scoreState.data.intervals.length} unusual time interval${
-                              scoreState.data.intervals.length === 1 ? "" : "s"
-                            }`}
-                      </h2>
-
-                      <div className="demo-interpretation-grid">
-                        <div className="demo-interp-item">
-                          <h3>What happened?</h3>
-                          <p>
-                            {scoreState.data.intervals.length === 0
-                              ? "Across the entire sequence, anomaly scores stayed below the validation threshold."
-                              : `The model detected ${scoreState.data.intervals.length} contiguous period(s) where telemetry deviated from normal training patterns.`}
-                          </p>
-                        </div>
-                        <div className="demo-interp-item">
-                          <h3>Where and when?</h3>
-                          <p>
-                            Channel{" "}
-                            <code className="mono">{scoreState.data.channel_id}</code>{" "}
-                            ({scenarioState.data.spacecraft ?? "Spacecraft"}),{" "}
-                            {scoreState.data.n_timesteps.toLocaleString()} timesteps
-                            evaluated across{" "}
-                            {scoreState.data.n_windows.toLocaleString()} windows.
-                          </p>
-                        </div>
-                        <div className="demo-interp-item">
-                          <h3>How unusual was it?</h3>
-                          <p>
-                            Peak anomaly score was{" "}
-                            <code className="mono">
-                              {peakOverallScore !== null
-                                ? peakOverallScore.toFixed(3)
-                                : "—"}
-                            </code>{" "}
-                            compared to the validation threshold of{" "}
-                            <code className="mono">
-                              {scoreState.data.threshold.toFixed(3)}
-                            </code>
-                            .
-                          </p>
-                        </div>
-                        <div className="demo-interp-item">
-                          <h3>What are the limitations?</h3>
-                          <p>
-                            An anomaly score measures unusual temporal behavior,
-                            not a confirmed spacecraft failure or physical root
-                            cause. SatGuard is a research prototype, not
-                            flight-qualified.
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-
-                    {/* State 6: Dedicated empty-intervals callout */}
-                    {scoreState.data.intervals.length === 0 ? (
-                      <section
-                        className="demo-state-card"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        <p className="ts-kicker">NO DETECTED INTERVALS</p>
-                        <h3 className="demo-state-title">
-                          Zero intervals crossed the threshold ({scoreState.data.threshold.toFixed(4)})
-                        </h3>
-                        <p className="demo-state-copy">
-                          This means no window in this run exceeded the
-                          validation-selected cutoff. It does not prove the
-                          absence of subtle anomalies—inspect the score timeline
-                          below to see how close scores came to the threshold.
-                        </p>
-                      </section>
-                    ) : null}
-
-                    {/* Reuse ScoreTimelineChart */}
-                    <section className="card" aria-label="Anomaly score and telemetry timeline">
-                      <ScoreTimelineChart
-                        timestepScores={scoreState.data.timestep_scores}
-                        threshold={scoreState.data.threshold}
-                        modelIntervals={scoreState.data.intervals}
-                        groundTruthIntervals={
-                          scenarioState.data.ground_truth_intervals
-                        }
-                        groundTruthAvailable={
-                          scenarioState.data.ground_truth_available
-                        }
-                        telemetryFeatureSeries={feature0Series}
-                        featureIndex={0}
-                        selectedIntervalIndex={investigationState.intervalIndex}
-                        onSelectInterval={(idx) =>
-                          void runInvestigation(scenarioState.data, idx)
-                        }
-                      />
-                    </section>
-
-                    {/* Reuse IntervalsTableCard & IntervalInvestigationPanel */}
-                    {scoreState.data.intervals.length > 0 ? (
-                      <>
-                        <IntervalsTableCard
-                          score={scoreState.data}
-                          title="Flagged Anomaly Intervals"
-                          headingId="demo-intervals-heading"
-                          groundTruthIntervals={
-                            scenarioState.data.ground_truth_intervals
-                          }
-                          groundTruthAvailable={
-                            scenarioState.data.ground_truth_available
-                          }
-                          selectedIntervalIndex={investigationState.intervalIndex}
-                          isInvestigating={investigationState.status === "loading"}
-                          onInvestigateInterval={(idx) =>
-                            void runInvestigation(scenarioState.data, idx)
-                          }
-                        />
-
-                        <IntervalInvestigationPanel
-                          panelRef={investigationPanelRef}
-                          state={investigationState}
-                          totalIntervals={scoreState.data.intervals.length}
-                          channelGroundTruthIntervals={
-                            scenarioState.data.ground_truth_available
-                              ? scenarioState.data.ground_truth_intervals
-                              : undefined
-                          }
-                          contextBeforeSteps={50}
-                          contextAfterSteps={50}
-                          topKChannels={5}
-                          includeGroundTruth={
-                            scenarioState.data.ground_truth_available &&
-                            !scenarioState.data.is_synthetic
-                          }
-                          onSelectInterval={(idx) =>
-                            void runInvestigation(scenarioState.data, idx)
-                          }
-                          onChangeContextBefore={() => {}}
-                          onChangeContextAfter={() => {}}
-                          onChangeTopK={() => {}}
-                          onChangeIncludeGroundTruth={() => {}}
-                          onRefresh={() => {
-                            if (investigationState.intervalIndex !== null) {
-                              void runInvestigation(
-                                scenarioState.data,
-                                investigationState.intervalIndex
-                              );
-                            }
-                          }}
-                          onClose={() =>
-                            setInvestigationState({
-                              status: "idle",
-                              intervalIndex: null,
-                              data: null,
-                              error: null,
-                            })
-                          }
-                        />
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-              </>
+            {scoreState.data.intervals.length > 0 &&
+            scenarioState.status === "ready" ? (
+              <details className="demo-tech-disclosure">
+                <summary className="demo-tech-disclosure-summary">
+                  <span>
+                    Feature Contribution Scores &amp; Bounded Telemetry Context
+                  </span>
+                  <span className="mono demo-disclosure-meta">
+                    Interval {(selectedIntervalIdx ?? 0) + 1}
+                  </span>
+                </summary>
+                <div className="demo-tech-disclosure-body demo-tech-disclosure-body--flush">
+                  <IntervalInvestigationPanel
+                    panelRef={investigationPanelRef}
+                    state={investigationState}
+                    totalIntervals={scoreState.data.intervals.length}
+                    channelGroundTruthIntervals={
+                      scenarioState.data.ground_truth_available
+                        ? scenarioState.data.ground_truth_intervals
+                        : undefined
+                    }
+                    contextBeforeSteps={50}
+                    contextAfterSteps={50}
+                    topKChannels={5}
+                    includeGroundTruth={
+                      scenarioState.data.ground_truth_available &&
+                      !scenarioState.data.is_synthetic
+                    }
+                    onSelectInterval={(idx) =>
+                      void runInvestigation(scenarioState.data, idx)
+                    }
+                    onChangeContextBefore={() => {}}
+                    onChangeContextAfter={() => {}}
+                    onChangeTopK={() => {}}
+                    onChangeIncludeGroundTruth={() => {}}
+                    onRefresh={() => {
+                      if (investigationState.intervalIndex !== null) {
+                        void runInvestigation(
+                          scenarioState.data,
+                          investigationState.intervalIndex
+                        );
+                      }
+                    }}
+                    onClose={() => {}}
+                  />
+                </div>
+              </details>
             ) : null}
-    </>
+          </div>
+
+          <div className="demo-stage-footer">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => goToStage(4)}
+            >
+              Previous
+            </button>
+            <div className="demo-stage-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={handleRestartDemo}
+              >
+                Restart Demonstration
+              </button>
+              <Link to="/runs" className="btn">
+                Experiment Runs
+              </Link>
+              <Link to="/telemetry" className="btn btn--primary">
+                Analyze Telemetry
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : null}
+    </div>
   );
 }

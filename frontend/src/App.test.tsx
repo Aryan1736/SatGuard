@@ -35,11 +35,11 @@ describe("App foundation", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /detecting unusual behavior in spacecraft telemetry/i,
+        name: /making spacecraft data easier to understand/i,
       })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /enter mission control/i })
+      screen.getByRole("link", { name: /explore the platform/i })
     ).toHaveAttribute("href", "/overview");
     expect(
       screen.queryByRole("link", { name: /explore experiments/i })
@@ -60,16 +60,99 @@ describe("App foundation", () => {
     ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+
+    // Technical pipeline disclosure (collapsed by default)
+    const pipelineBtn = screen.getByRole("button", {
+      name: /technical pipeline/i,
+    });
+    expect(pipelineBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(pipelineBtn);
+    expect(pipelineBtn).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(pipelineBtn);
+    expect(pipelineBtn).toHaveAttribute("aria-expanded", "false");
+
+    // Independent model card disclosures (E1..E4)
+    const detailButtons = screen.getAllByRole("button", {
+      name: /technical details/i,
+    });
+    expect(detailButtons).toHaveLength(4);
+    expect(detailButtons[0]).toHaveAttribute("aria-expanded", "false");
+    expect(detailButtons[1]).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(detailButtons[0]);
+    expect(detailButtons[0]).toHaveAttribute("aria-expanded", "true");
+    expect(detailButtons[1]).toHaveAttribute("aria-expanded", "false");
+
+    // Pre-footer GET STARTED CTA section removed
+    expect(
+      screen.queryByText(/explore what spacecraft telemetry can reveal/i)
+    ).not.toBeInTheDocument();
   });
 
-  it("renders loading state and then connected health details on /overview", async () => {
-    mockFetchJson({
-      status: "ok",
-      service: "satguard-inference-api",
-      version: "0.1.0",
-      runs_root: "artifacts/runs",
-      runs_root_exists: true,
-      available_runs: ["e1_robust_zscore", "e3_autoencoder"],
+  it("renders loading state, primary actions, stats, and recent runs on /overview", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/health")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "ok",
+              service: "satguard-inference-api",
+              version: "0.1.0",
+              runs_root: "artifacts/runs",
+              runs_root_exists: true,
+              available_runs: ["e1_robust_zscore", "e3_autoencoder"],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/runs")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              total_runs: 2,
+              runs: [
+                {
+                  run_id: "e1_robust_zscore",
+                  model_type: "robust_zscore",
+                  timestamp_utc: "2026-12-01T00:00:00Z",
+                  dataset: {
+                    dataset_name: "smap_msl",
+                    subset: "SMAP",
+                    is_synthetic: false,
+                    n_channels: 52,
+                  },
+                  channel_ids: ["A-1"],
+                  n_features: 25,
+                  channel_feature_counts: { "A-1": 25 },
+                  window_config: { window_length: 100, stride: 10, label_rule: "overlap_any" },
+                  threshold_config: null,
+                  evaluation_summary: { micro: { f1: 0.215 } },
+                },
+                {
+                  run_id: "e3_autoencoder",
+                  model_type: "reconstruction_autoencoder",
+                  timestamp_utc: "2026-12-03T00:00:00Z",
+                  dataset: {
+                    dataset_name: "smap_msl",
+                    subset: "MSL",
+                    is_synthetic: false,
+                    n_channels: 26,
+                  },
+                  channel_ids: ["C-1"],
+                  n_features: 55,
+                  channel_feature_counts: { "C-1": 55 },
+                  window_config: { window_length: 100, stride: 10, label_rule: "overlap_any" },
+                  threshold_config: null,
+                  evaluation_summary: { micro: { f1: 0.223 } },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
     });
 
     render(
@@ -79,21 +162,49 @@ describe("App foundation", () => {
     );
 
     expect(
-      screen.getByText(/checking backend availability/i)
+      screen.getByText(/loading recent experiment runs/i)
     ).toBeInTheDocument();
 
-    expect(await screen.findByText("satguard-inference-api")).toBeInTheDocument();
-    expect(screen.getByText("Connected")).toBeInTheDocument();
-    expect(screen.getAllByText("e1_robust_zscore").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("e3_autoencoder").length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("heading", { name: "Mission Overview" })
+    ).toBeInTheDocument();
 
-    const filterInput = screen.getByLabelText("Filter discovered runs");
-    fireEvent.change(filterInput, { target: { value: "e3" } });
-    expect(screen.queryAllByText("e1_robust_zscore")).toHaveLength(0);
-    expect(screen.getAllByText("e3_autoencoder").length).toBeGreaterThan(0);
+    // Primary action cards
+    expect(
+      screen.getByRole("link", { name: /analyze telemetry.*open telemetry workspace/i })
+    ).toHaveAttribute("href", "/telemetry");
+    expect(
+      screen.getByRole("link", { name: /try demo.*launch interactive demo/i })
+    ).toHaveAttribute("href", "/demo");
+
+    // Recent runs and metadata
+    expect(await screen.findByText("MSL · SMAP")).toBeInTheDocument();
+    expect(screen.getByText("Implemented Detectors")).toBeInTheDocument();
+    expect(screen.getByText(/3 families across E1–E4 stages/i)).toBeInTheDocument();
+    expect(screen.getByText("e1_robust_zscore")).toBeInTheDocument();
+    expect(screen.getByText("e3_autoencoder")).toBeInTheDocument();
+    expect(screen.getByText(/Eval F1 0\.223/)).toBeInTheDocument();
+
+    const inspectLinks = screen.getAllByRole("link", { name: /inspect/i });
+    expect(inspectLinks[0]).toHaveAttribute(
+      "href",
+      "/runs?run=e3_autoencoder"
+    );
+    expect(inspectLinks[0]).toHaveClass("ov-run-row");
+    expect(
+      screen.getByRole("link", { name: /view all experiments/i })
+    ).toHaveAttribute("href", "/runs");
+    expect(
+      screen.getByRole("link", { name: /explore research & models/i })
+    ).toHaveAttribute("href", "/research");
+
+    // Developer-facing details removed
+    expect(screen.queryByText("satguard-inference-api")).not.toBeInTheDocument();
+    expect(screen.queryByText("artifacts/runs")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Active Backend Endpoints/i)).not.toBeInTheDocument();
   });
 
-  it("renders backend-unavailable state and supports retry", async () => {
+  it("renders error and empty states with retry on /overview", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
@@ -104,7 +215,7 @@ describe("App foundation", () => {
             service: "satguard-inference-api",
             version: "0.1.0",
             runs_root: "artifacts/runs",
-            runs_root_exists: false,
+            runs_root_exists: true,
             available_runs: [],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
@@ -117,15 +228,15 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("Backend unavailable")).toBeInTheDocument();
-    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Unable to load experiment runs")
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Connected")).toBeInTheDocument();
-      expect(screen.getByText("Missing")).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText(/No experiment runs are available in this workspace yet/i)
+    ).toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -230,12 +341,17 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    expect((await screen.findAllByText("robust_zscore")).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText("robust_zscore", {}, { timeout: 5000 })).length
+    ).toBeGreaterThan(0);
     expect(screen.getByText("overlap_any")).toBeInTheDocument();
-    expect(screen.getByText("A-1")).toBeInTheDocument();
-    expect(screen.getByText("Precision")).toBeInTheDocument();
-    expect(screen.getByText("0.2500")).toBeInTheDocument();
-    expect(screen.getByText("0.3000")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /A-1/i })).toHaveAttribute(
+      "href",
+      "/telemetry?run=e1_robust_zscore&channel=A-1"
+    );
+    expect(screen.getAllByText("Precision").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/0\.2500/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/0\.3000/).length).toBeGreaterThan(0);
 
     render(
       <MemoryRouter initialEntries={["/runs?run=missing_run"]}>
@@ -403,7 +519,7 @@ describe("App foundation", () => {
     );
 
     const scoreBtn = await screen.findByRole("button", {
-      name: "Score Channel",
+      name: "RUN ANOMALY DETECTION",
     });
     await waitFor(() => expect(scoreBtn).not.toBeDisabled());
     fireEvent.click(scoreBtn);
@@ -416,10 +532,11 @@ describe("App foundation", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("[0, 2]")).toBeInTheDocument();
     expect(screen.getByText("[1, 2]")).toBeInTheDocument();
-    expect(screen.getByText("contextual")).toBeInTheDocument();
+    expect(screen.getByText(/contextual/i)).toBeInTheDocument();
   });
 
-  it("filters discovered runs by model type, dataset, and search query on /overview", async () => {
+  it("caps Recent Experiment Runs at 6 entries on /overview", async () => {
+    const eightIds = Array.from({ length: 8 }, (_, i) => `run_0${i + 1}`);
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = String(input);
       if (url.endsWith("/health")) {
@@ -431,7 +548,7 @@ describe("App foundation", () => {
               version: "0.1.0",
               runs_root: "artifacts/runs",
               runs_root_exists: true,
-              available_runs: ["e1_ewma_msl26", "e3_autoencoder_smap52"],
+              available_runs: eightIds,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } }
           )
@@ -441,43 +558,24 @@ describe("App foundation", () => {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              total_runs: 2,
-              runs: [
-                {
-                  run_id: "e1_ewma_msl26",
-                  model_type: "ewma",
-                  timestamp_utc: null,
-                  dataset: {
-                    dataset_name: "smap_msl",
-                    subset: "MSL",
-                    is_synthetic: false,
-                    n_channels: 26,
-                  },
-                  channel_ids: ["C-1"],
-                  n_features: 55,
-                  channel_feature_counts: { "C-1": 55 },
-                  window_config: { window_length: 100, stride: 10, label_rule: "overlap_any" },
-                  threshold_config: null,
-                  evaluation_summary: null,
+              total_runs: 8,
+              runs: eightIds.map((id, idx) => ({
+                run_id: id,
+                model_type: "ewma",
+                timestamp_utc: `2026-12-0${idx + 1}T00:00:00Z`,
+                dataset: {
+                  dataset_name: "smap_msl",
+                  subset: "SMAP",
+                  is_synthetic: false,
+                  n_channels: 52,
                 },
-                {
-                  run_id: "e3_autoencoder_smap52",
-                  model_type: "reconstruction_autoencoder",
-                  timestamp_utc: null,
-                  dataset: {
-                    dataset_name: "smap_msl",
-                    subset: "SMAP",
-                    is_synthetic: false,
-                    n_channels: 52,
-                  },
-                  channel_ids: ["A-1"],
-                  n_features: 25,
-                  channel_feature_counts: { "A-1": 25 },
-                  window_config: { window_length: 100, stride: 10, label_rule: "overlap_any" },
-                  threshold_config: null,
-                  evaluation_summary: null,
-                },
-              ],
+                channel_ids: ["A-1"],
+                n_features: 25,
+                channel_feature_counts: { "A-1": 25 },
+                window_config: { window_length: 100, stride: 10, label_rule: "overlap_any" },
+                threshold_config: null,
+                evaluation_summary: null,
+              })),
             }),
             { status: 200, headers: { "Content-Type": "application/json" } }
           )
@@ -492,26 +590,10 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("e1_ewma_msl26")).toBeInTheDocument();
-    expect(screen.getByText("e3_autoencoder_smap52")).toBeInTheDocument();
-
-    const modelSelect = await screen.findByLabelText("Model Type");
-    await waitFor(() =>
-      expect(
-        screen.getByRole("option", { name: "ewma" })
-      ).toBeInTheDocument()
-    );
-    fireEvent.change(modelSelect, { target: { value: "ewma" } });
-    expect(screen.getByText("e1_ewma_msl26")).toBeInTheDocument();
-    expect(screen.queryByText("e3_autoencoder_smap52")).not.toBeInTheDocument();
-
-    const datasetSelect = screen.getByLabelText("Dataset");
-    fireEvent.change(datasetSelect, { target: { value: "SMAP" } });
-    expect(screen.getByText("No matching runs")).toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole("button", { name: "Clear Filters" })[0]);
-    expect(screen.getByText("e1_ewma_msl26")).toBeInTheDocument();
-    expect(screen.getByText("e3_autoencoder_smap52")).toBeInTheDocument();
+    expect(await screen.findByText("run_08")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /inspect/i })).toHaveLength(6);
+    expect(screen.queryByText("run_01")).not.toBeInTheDocument();
+    expect(screen.queryByText("run_02")).not.toBeInTheDocument();
   });
 
   it("supports multi-feature plotting, interval export, two-run comparison, and custom upload on /telemetry", async () => {
@@ -720,7 +802,7 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    const scoreBtn = await screen.findByRole("button", { name: "Score Channel" });
+    const scoreBtn = await screen.findByRole("button", { name: "RUN ANOMALY DETECTION" });
     await waitFor(() => expect(scoreBtn).not.toBeDisabled());
     fireEvent.click(scoreBtn);
 
@@ -728,9 +810,10 @@ describe("App foundation", () => {
 
     // Multi-feature toggle does not trigger additional network calls
     const callsBeforeFeatureToggle = fetchSpy.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Select Features" }));
     const f1Chip = screen.getByRole("button", { name: "F1" });
     fireEvent.click(f1Chip);
-    expect(screen.getByText(/Observed Telemetry — 2 Features/)).toBeInTheDocument();
+    expect(screen.getByText(/2 Features/)).toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledTimes(callsBeforeFeatureToggle);
 
     // Export CSV & JSON
@@ -744,7 +827,7 @@ describe("App foundation", () => {
     ).toBeInTheDocument();
 
     // Custom upload flow
-    fireEvent.click(screen.getByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload Telemetry/i }));
     const fileInput = screen.getByLabelText(/Upload Custom Telemetry/i);
     const csvFile = new File(["timestamp,temp,volt\nt0,1,2\nt1,3,4\nt2,1.5,2.5\n"], "custom.csv", {
       type: "text/csv",
@@ -959,13 +1042,13 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    const scoreBtn = await screen.findByRole("button", { name: "Score Channel" });
+    const scoreBtn = await screen.findByRole("button", { name: "RUN ANOMALY DETECTION" });
     await waitFor(() => expect(scoreBtn).not.toBeDisabled());
     fireEvent.click(scoreBtn);
     expect(await screen.findByText("Model-Detected Intervals (1)")).toBeInTheDocument();
 
     // Switching telemetry source clears stale score results
-    fireEvent.click(screen.getByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload Telemetry/i }));
     expect(screen.queryByText("Model-Detected Intervals (1)")).not.toBeInTheDocument();
 
     // Upload for (run_a, A-1), then switch channel -> upload must be invalidated
@@ -983,8 +1066,8 @@ describe("App foundation", () => {
     });
 
     // Switch back to Bundled SMAP/MSL, start slow score, then change run before it resolves
-    fireEvent.click(screen.getByRole("button", { name: /Bundled SMAP\/MSL/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Score Channel" }));
+    fireEvent.click(screen.getByRole("button", { name: /NASA Benchmark/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "RUN ANOMALY DETECTION" }));
     await waitFor(() => expect(resolveSlowScore).not.toBeNull());
 
     fireEvent.change(screen.getByLabelText("Experiment Run"), {
@@ -1133,11 +1216,11 @@ describe("App foundation", () => {
         <App />
       </MemoryRouter>
     );
-    expect(await screen.findByText("Run Metadata")).toBeInTheDocument();
+    expect(await screen.findByText("Experiment Overview")).toBeInTheDocument();
     const searchInput = screen.getByLabelText("Filter discovered runs");
     fireEvent.change(searchInput, { target: { value: "does-not-exist" } });
     expect((await screen.findAllByText("No matching runs")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Run Metadata")).not.toBeInTheDocument();
+    expect(screen.queryByText("Experiment Overview")).not.toBeInTheDocument();
     runsView.unmount();
 
     // 2. TelemetryPage compare incompatibility & invalid upload extension
@@ -1152,7 +1235,7 @@ describe("App foundation", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Compare Runs" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload Telemetry/i }));
     const fileInput = screen.getByLabelText(/Upload Custom Telemetry/i);
     fireEvent.change(fileInput, {
       target: { files: [new File(["bad"], "notes.txt", { type: "text/plain" })] },
@@ -1436,7 +1519,7 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    const scoreBtn = await screen.findByRole("button", { name: "Score Channel" });
+    const scoreBtn = await screen.findByRole("button", { name: "RUN ANOMALY DETECTION" });
     await waitFor(() => expect(scoreBtn).not.toBeDisabled());
     fireEvent.click(scoreBtn);
 
@@ -1940,7 +2023,7 @@ describe("App foundation", () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Upload Telemetry/i }));
     const fileInput = screen.getByLabelText(/Upload Custom Telemetry/i);
     fireEvent.change(fileInput, {
       target: {
@@ -1956,11 +2039,12 @@ describe("App foundation", () => {
       await screen.findByText(/Features: F0: bus_voltage, F1: bus_current/i)
     ).toBeInTheDocument();
 
-    const scoreBtn = screen.getByRole("button", { name: "Score Channel" });
+    const scoreBtn = screen.getByRole("button", { name: "RUN ANOMALY DETECTION" });
     await waitFor(() => expect(scoreBtn).not.toBeDisabled());
     fireEvent.click(scoreBtn);
 
     expect(await screen.findByText(/bus_current \(f1\): 4\.8000/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Select Features" }));
     expect(screen.getByRole("button", { name: "bus_voltage (F0)" })).toHaveAttribute("aria-pressed", "true");
     const busCurrentChip = screen.getByRole("button", { name: "bus_current (F1)" });
     expect(busCurrentChip).toHaveAttribute("aria-pressed", "false");
@@ -2193,18 +2277,19 @@ describe("App foundation", () => {
     await waitFor(() => expect(replayBtn).not.toBeDisabled());
     fireEvent.click(replayBtn);
 
+    fireEvent.click(await screen.findByRole("button", { name: "Select Features" }));
     const f1Chip = await screen.findByRole("button", { name: "F1" });
     fireEvent.click(f1Chip);
     expect(f1Chip).toHaveAttribute("aria-pressed", "true");
 
-    // 2. Re-scoring same channel preserves selected features (F1 stays pressed)
-    fireEvent.click(screen.getByRole("button", { name: "Score Channel" }));
+    // 2. Re-scoring same channel preserves selected features (F1 stays selected)
+    fireEvent.click(screen.getByRole("button", { name: "RUN ANOMALY DETECTION" }));
     expect(await screen.findByText("Model-Detected Intervals (1)")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "F1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Remove F1" })).toBeInTheDocument();
 
     // 3. Compare mode with custom CSV upload passes featureNames to both Run A and Run B intervals
     fireEvent.click(screen.getByRole("button", { name: "Compare Two Runs" }));
-    fireEvent.click(screen.getByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload Telemetry/i }));
     const fileInput = screen.getByLabelText(/Upload Custom Telemetry/i);
     fireEvent.change(fileInput, {
       target: {

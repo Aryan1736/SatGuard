@@ -1,9 +1,11 @@
 export interface ModelCatalogEntry {
   modelType: string;
   displayName: string;
+  shortTitle: string;
   family: string;
   experimentTag: string;
   description: string;
+  approachSummary: string;
   supportedDatasets: string[];
   defaultConfigSummary: string;
   channelEvidenceSupport: string;
@@ -13,7 +15,12 @@ export interface ModelCatalogEntry {
 export interface DatasetCatalogEntry {
   id: string;
   name: string;
+  datasetType: string;
+  evaluatedChannelsLabel: string;
   provenanceBadge: string;
+  shortDescription: string;
+  coverageSummary: string;
+  groundTruthShort: string;
   officialSource: string;
   channelStructure: string;
   splitPolicy: string;
@@ -25,11 +32,14 @@ export interface DatasetCatalogEntry {
 export const IMPLEMENTED_MODELS: ModelCatalogEntry[] = [
   {
     modelType: "robust_zscore",
-    displayName: "Robust Z-Score Baseline",
+    displayName: "Robust Z-Score",
+    shortTitle: "E1 — Robust Z-Score",
     family: "Statistical Baseline",
     experimentTag: "E1",
     description:
-      "Computes rolling or point-wise median/MAD robust z-scores over standardized telemetry and aggregates |z| across time and features.",
+      "Detects sudden spikes or level shifts by measuring how far each telemetry reading deviates from its recent rolling median and median absolute deviation.",
+    approachSummary:
+      "Aggregates absolute robust z-scores across time and sensor features without requiring neural training.",
     supportedDatasets: ["SMAP (52)", "MSL (26)", "Synthetic Demo"],
     defaultConfigSummary:
       "rolling_window=20, window=100, stride=10, time_agg=max, channel_agg=mean",
@@ -38,11 +48,14 @@ export const IMPLEMENTED_MODELS: ModelCatalogEntry[] = [
   },
   {
     modelType: "ewma",
-    displayName: "Causal EWMA Residual Baseline",
+    displayName: "Causal EWMA Residual",
+    shortTitle: "E1-EWMA — Causal EWMA Residual",
     family: "Statistical Baseline",
     experimentTag: "E1-EWMA",
     description:
-      "Strictly causal exponentially weighted moving average residual detector (|x_t - ewma_{t-1}| / scale) fitted on training statistics.",
+      "Tracks a strictly causal exponentially weighted moving average of normal telemetry and flags timesteps where new readings diverge sharply from the smoothed trend.",
+    approachSummary:
+      "Scores normalized causal residuals (|x_t - ewma_{t-1}| / scale) using training-fitted feature scales.",
     supportedDatasets: ["SMAP (52)", "MSL (26)"],
     defaultConfigSummary:
       "alpha=0.2, window=100, stride=10, time_agg=max, channel_agg=mean",
@@ -51,11 +64,14 @@ export const IMPLEMENTED_MODELS: ModelCatalogEntry[] = [
   },
   {
     modelType: "isolation_forest",
-    displayName: "Isolation Forest Baseline",
+    displayName: "Isolation Forest",
+    shortTitle: "E2 — Isolation Forest",
     family: "Classical ML",
     experimentTag: "E2",
     description:
-      "scikit-learn Isolation Forest trained on per-window summary statistics (mean, std, min, max, delta) across all input features.",
+      "Partitions telemetry windows using random decision trees so unusual combinations of summary statistics are isolated in fewer splits than normal behavior.",
+    approachSummary:
+      "Operates on per-window summary statistics (mean, std, min, max, delta) across all input features.",
     supportedDatasets: ["SMAP (52)", "MSL (26)"],
     defaultConfigSummary:
       "n_estimators=100, max_samples=auto, contamination=auto, window=100, stride=10",
@@ -66,10 +82,13 @@ export const IMPLEMENTED_MODELS: ModelCatalogEntry[] = [
   {
     modelType: "reconstruction_autoencoder",
     displayName: "Reconstruction Autoencoder",
+    shortTitle: "E3 — Reconstruction Autoencoder",
     family: "Self-Supervised Neural (PyTorch)",
     experimentTag: "E3",
     description:
-      "Compact symmetric MLP autoencoder (W*F -> 32 -> 8 -> 32 -> W*F) trained with MSE loss on normal-only windows; scores squared reconstruction error.",
+      "Learns a compressed representation of normal telemetry windows and attempts to reconstruct each window back to its original shape.",
+    approachSummary:
+      "Flags windows with high squared reconstruction error when unseen patterns cannot be reproduced accurately.",
     supportedDatasets: ["SMAP (52)", "MSL (26)"],
     defaultConfigSummary:
       "hidden_dim=32, latent_dim=8, epochs=20, batch_size=32, window=100, stride=10, time_agg=mean",
@@ -79,10 +98,13 @@ export const IMPLEMENTED_MODELS: ModelCatalogEntry[] = [
   {
     modelType: "forecasting_cnn",
     displayName: "Causal 1D CNN Forecaster",
+    shortTitle: "E4 — Causal 1D CNN Forecaster",
     family: "Self-Supervised Neural (PyTorch)",
     experimentTag: "E4",
     description:
-      "Two-layer causal 1D CNN predicting the next horizon step from W - horizon context steps; scores squared forecast error.",
+      "Reads recent historical context using causal 1D convolutions to predict the next telemetry step, without looking ahead at future observations.",
+    approachSummary:
+      "Measures squared forecasting error between predicted and observed readings to surface unexpected temporal shifts.",
     supportedDatasets: ["SMAP (52)", "MSL (26)"],
     defaultConfigSummary:
       "hidden_channels=32, kernel_size=5, horizon=1, epochs=20, window=100, stride=10, time_agg=mean",
@@ -94,8 +116,14 @@ export const IMPLEMENTED_MODELS: ModelCatalogEntry[] = [
 export const DATASET_CATALOG: DatasetCatalogEntry[] = [
   {
     id: "SMAP",
-    name: "NASA SMAP Telemetry",
+    name: "NASA SMAP",
+    datasetType: "Earth-orbiting spacecraft telemetry (25 features/channel)",
+    evaluatedChannelsLabel: "52 evaluated channels",
     provenanceBadge: "NASA Public Benchmark",
+    shortDescription:
+      "Public telemetry from NASA's Soil Moisture Active Passive mission pairing one continuous sensor channel with 24 binary command/status flags.",
+    coverageSummary: "419,699 held-out test steps across 52 eligible channels",
+    groundTruthShort: "66 labeled anomaly intervals (point & contextual)",
     officialSource:
       "NASA Soil Moisture Active Passive (SMAP) subset from khundman/telemanom (Apache 2.0). 55 raw channels with 25 features each (feature_0 continuous; features 1-24 binary command/status flags).",
     channelStructure:
@@ -115,8 +143,14 @@ export const DATASET_CATALOG: DatasetCatalogEntry[] = [
   },
   {
     id: "MSL",
-    name: "NASA MSL Telemetry",
+    name: "NASA MSL",
+    datasetType: "Mars rover telemetry (55 features/channel)",
+    evaluatedChannelsLabel: "26 evaluated channels",
     provenanceBadge: "NASA Public Benchmark",
+    shortDescription:
+      "Public telemetry from NASA's Mars Science Laboratory (Curiosity) rover with higher feature dimensionality and distinct operational regimes.",
+    coverageSummary: "72,633 held-out test steps across 26 eligible channels",
+    groundTruthShort: "34 labeled anomaly intervals",
     officialSource:
       "NASA Mars Science Laboratory (Curiosity) subset from khundman/telemanom (Apache 2.0). 27 labeled channels + 1 unlabeled channel (T-10), 55 features each (feature_0 continuous; features 1-54 binary flags).",
     channelStructure:
@@ -135,8 +169,14 @@ export const DATASET_CATALOG: DatasetCatalogEntry[] = [
   },
   {
     id: "SYNTHETIC",
-    name: "Synthetic Demo Fixture",
+    name: "Synthetic Demo",
+    datasetType: "CPU-generated test fixture (3 features/channel)",
+    evaluatedChannelsLabel: "3 synthetic channels",
     provenanceBadge: "Synthetic / Simulated",
+    shortDescription:
+      "Deterministic synthetic telemetry generated locally for smoke testing, UI verification, and offline pipeline checks—never real spacecraft data.",
+    coverageSummary: "SYN-1, SYN-2, SYN-3 (seed=42)",
+    groundTruthShort: "Synthetic injected anomaly intervals only",
     officialSource:
       "Deterministic CPU-generated 3-channel telemetry (SYN-1, SYN-2, SYN-3, seed=42) created by satguard.training.experiment.generate_synthetic_channels.",
     channelStructure:
@@ -173,4 +213,21 @@ export function formatResearchInt(value: number | null | undefined): string {
 export function formatModelDisplayName(modelType: string): string {
   const match = IMPLEMENTED_MODELS.find((m) => m.modelType === modelType);
   return match ? `${match.displayName} (${match.experimentTag})` : modelType;
+}
+
+const MODEL_COLORS: Record<string, string> = {
+  robust_zscore: "#A1A1AA",
+  ewma: "#38BDF8",
+  isolation_forest: "#F59E0B",
+  reconstruction_autoencoder: "#818CF8",
+  forecasting_cnn: "#F25C38",
+};
+
+export function getModelColor(modelType: string): string {
+  return MODEL_COLORS[modelType] ?? "#94A3B8";
+}
+
+export function getModelTag(modelType: string): string {
+  const match = IMPLEMENTED_MODELS.find((m) => m.modelType === modelType);
+  return match ? match.experimentTag : modelType;
 }

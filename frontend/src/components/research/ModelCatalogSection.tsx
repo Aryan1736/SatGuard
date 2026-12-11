@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { RunMetadataResponse } from "../../api/types";
-import { IMPLEMENTED_MODELS } from "../../utils/researchCatalog";
-import { Panel, StatusBadge } from "../ui";
+import { IMPLEMENTED_MODELS, getModelColor } from "../../utils/researchCatalog";
+import { StatusBadge } from "../ui";
 
 interface ModelCatalogSectionProps {
   runs: RunMetadataResponse[];
@@ -9,82 +9,119 @@ interface ModelCatalogSectionProps {
 
 export function ModelCatalogSection({ runs }: ModelCatalogSectionProps) {
   return (
-    <Panel
-      title="Model Catalog"
-      subtitle="Only genuinely implemented detectors in src/satguard/models/ are listed."
-      ariaLabelledBy="model-catalog-heading"
+    <section
+      className="research-section"
+      aria-labelledby="implemented-models-heading"
     >
+      <div className="research-section-header">
+        <h2 id="implemented-models-heading" className="research-section-title">
+          Implemented Models
+        </h2>
+        <p className="research-section-subtitle">
+          Five anomaly-detection approaches implemented in SatGuard, spanning
+          statistical baselines, classical ML, and compact PyTorch networks.
+        </p>
+      </div>
+
       <div className="research-model-grid">
         {IMPLEMENTED_MODELS.map((model) => {
           const matchingRuns = runs.filter(
             (r) => r.model_type === model.modelType
           );
+          const color = getModelColor(model.modelType);
 
           return (
             <article
               key={model.modelType}
               className="research-model-card"
-              aria-label={model.displayName}
+              aria-label={model.shortTitle}
             >
               <div className="research-model-head">
-                <div>
-                  <h3 className="research-model-title">{model.displayName}</h3>
-                  <span className="ov-summary-meta mono">
-                    {model.modelType} · {model.family}
-                  </span>
+                <div className="research-model-title-group">
+                  <span
+                    className="research-model-dot"
+                    style={{ backgroundColor: color }}
+                    aria-hidden="true"
+                  />
+                  <h3 className="research-model-title">{model.shortTitle}</h3>
                 </div>
-                <StatusBadge tone="neutral">{model.experimentTag}</StatusBadge>
+                <StatusBadge tone="neutral">{model.family}</StatusBadge>
               </div>
 
-              <p className="research-model-desc">{model.description}</p>
+              <p className="research-model-desc">
+                {model.description} {model.approachSummary}
+              </p>
 
-              <div className="research-chip-row">
-                {model.supportedDatasets.map((ds) => (
-                  <span key={ds} className="research-chip">
-                    {ds}
+              <details className="research-disclosure">
+                <summary className="research-disclosure-summary">
+                  <span>Technical Details</span>
+                  <span className="research-disclosure-meta mono">
+                    {matchingRuns.length} run
+                    {matchingRuns.length === 1 ? "" : "s"}
                   </span>
-                ))}
-              </div>
-
-              <div className="ov-summary-meta">
-                <strong>Recorded config:</strong>{" "}
-                <span className="mono">{model.defaultConfigSummary}</span>
-              </div>
-
-              <div className="ov-summary-meta">
-                <strong>Channel evidence:</strong>{" "}
-                {model.channelEvidenceSupport}
-              </div>
-
-              <div className="ov-summary-meta">
-                <strong>Available runs ({matchingRuns.length}):</strong>{" "}
-                {matchingRuns.length > 0 ? (
-                  <span className="research-action-links">
-                    {matchingRuns.slice(0, 4).map((run) => (
-                      <Link
-                        key={run.run_id}
-                        to={`/runs?run=${encodeURIComponent(run.run_id)}`}
-                        className="research-inline-link"
-                      >
-                        {run.run_id}
-                      </Link>
-                    ))}
-                    {matchingRuns.length > 4 ? (
-                      <span className="muted-note">
-                        +{matchingRuns.length - 4} more
+                </summary>
+                <div className="research-disclosure-body">
+                  <div className="research-detail-row">
+                    <span className="research-detail-label">Identifier</span>
+                    <span className="mono">{model.modelType}</span>
+                  </div>
+                  <div className="research-detail-row">
+                    <span className="research-detail-label">Source</span>
+                    <span className="mono">{model.sourceModule}</span>
+                  </div>
+                  <div className="research-detail-row">
+                    <span className="research-detail-label">Datasets</span>
+                    <div className="research-chip-row">
+                      {model.supportedDatasets.map((ds) => (
+                        <span key={ds} className="research-chip">
+                          {ds}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="research-detail-row">
+                    <span className="research-detail-label">Configuration</span>
+                    <span className="mono">{model.defaultConfigSummary}</span>
+                  </div>
+                  <div className="research-detail-row">
+                    <span className="research-detail-label">
+                      Channel Evidence
+                    </span>
+                    <span>{model.channelEvidenceSupport}</span>
+                  </div>
+                  <div className="research-detail-row">
+                    <span className="research-detail-label">
+                      Recorded Runs ({matchingRuns.length})
+                    </span>
+                    {matchingRuns.length > 0 ? (
+                      <div className="research-action-links">
+                        {matchingRuns.slice(0, 4).map((run) => (
+                          <Link
+                            key={run.run_id}
+                            to={`/runs?run=${encodeURIComponent(run.run_id)}`}
+                            className="research-inline-link"
+                          >
+                            {run.run_id}
+                          </Link>
+                        ))}
+                        {matchingRuns.length > 4 ? (
+                          <span className="muted-note">
+                            +{matchingRuns.length - 4} more
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="research-unavailable-cell">
+                        No matching runs discovered
                       </span>
-                    ) : null}
-                  </span>
-                ) : (
-                  <span className="research-unavailable-cell">
-                    No matching runs discovered on backend
-                  </span>
-                )}
-              </div>
+                    )}
+                  </div>
+                </div>
+              </details>
             </article>
           );
         })}
       </div>
-    </Panel>
+    </section>
   );
 }

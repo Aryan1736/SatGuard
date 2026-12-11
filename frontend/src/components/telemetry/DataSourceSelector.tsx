@@ -124,14 +124,13 @@ export function DataSourceSelector({
     <section className="card" aria-labelledby="step-1-heading">
       <div className="card-header">
         <div>
-          <p className="wf-step-kicker">STEP 1 · DATA SOURCE &amp; MODEL</p>
+          <p className="wf-step-kicker">STEP 1 · CHOOSE DATA &amp; MODEL</p>
           <h2 id="step-1-heading" className="card-title">
             Choose a data source
           </h2>
           <p className="card-subtitle">
-            Start from a held-out NASA SMAP/MSL benchmark channel, upload your own{" "}
-            <code className="mono">.csv</code>/<code className="mono">.npy</code>{" "}
-            telemetry, or browse an existing trained model run first.
+            Select a NASA benchmark channel, upload your own telemetry file, or
+            start from an existing trained experiment.
           </p>
         </div>
       </div>
@@ -147,11 +146,17 @@ export function DataSourceSelector({
           aria-pressed={activePath === "dataset"}
           onClick={() => onSelectPath("dataset")}
         >
-          <span className="wf-source-card-tag mono">PATH A · BENCHMARK</span>
-          <span className="wf-source-card-title">Bundled SMAP/MSL</span>
+          <div className="wf-source-card-top">
+            <span className="wf-source-card-tag mono">BENCHMARK DATA</span>
+            <svg className="wf-source-card-icon" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+              <ellipse cx="9" cy="9" rx="6.5" ry="2.6" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </div>
+          <span className="wf-source-card-title">NASA Benchmark</span>
           <span className="wf-source-card-desc">
-            Analyze held-out NASA spacecraft test telemetry with reference labels when
-            available.
+            Analyze held-out SMAP or MSL spacecraft sensor streams with
+            reference labels when available.
           </span>
         </button>
 
@@ -161,11 +166,17 @@ export function DataSourceSelector({
           aria-pressed={activePath === "upload"}
           onClick={() => onSelectPath("upload")}
         >
-          <span className="wf-source-card-tag mono">PATH B · CUSTOM FILE</span>
-          <span className="wf-source-card-title">Custom Upload (.npy / .csv)</span>
+          <div className="wf-source-card-top">
+            <span className="wf-source-card-tag mono">CUSTOM FILE</span>
+            <svg className="wf-source-card-icon" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M9 12V3.5M9 3.5L5.5 7M9 3.5L12.5 7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M3 12.5V14.5H15V12.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+          <span className="wf-source-card-title">Upload Telemetry</span>
           <span className="wf-source-card-desc">
-            Validate and score your own telemetry matrix for this session without
-            persisting files.
+            Drop or browse a .csv or .npy telemetry matrix to score for this
+            session.
           </span>
         </button>
 
@@ -175,10 +186,17 @@ export function DataSourceSelector({
           aria-pressed={activePath === "run"}
           onClick={() => onSelectPath("run")}
         >
-          <span className="wf-source-card-tag mono">PATH C · SAVED ARTIFACTS</span>
-          <span className="wf-source-card-title">Existing Model Run</span>
+          <div className="wf-source-card-top">
+            <span className="wf-source-card-tag mono">TRAINED RUNS</span>
+            <svg className="wf-source-card-icon" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <rect x="2.5" y="3" width="13" height="3.5" stroke="currentColor" strokeWidth="1.3" />
+              <rect x="2.5" y="8" width="13" height="3.5" stroke="currentColor" strokeWidth="1.3" />
+              <line x1="4.5" y1="14" x2="13.5" y2="14" stroke="currentColor" strokeWidth="1.3" />
+            </svg>
+          </div>
+          <span className="wf-source-card-title">Existing Experiment</span>
           <span className="wf-source-card-desc">
-            Inspect a trained experiment run, its model architecture, and compatible
+            Browse a saved experiment run, its detector model, and compatible
             channels first.
           </span>
         </button>
@@ -194,7 +212,7 @@ export function DataSourceSelector({
       {activePath === "upload" ? (
         <div className="wf-path-body">
           <div className="wf-subpanel">
-            <h3 className="wf-subpanel-title">Upload Custom Telemetry</h3>
+            <h3 className="wf-subpanel-title">Upload Telemetry File</h3>
             <TelemetryUploadPanel
               runId={selectedRunId}
               channelId={selectedChannelId}
@@ -207,11 +225,11 @@ export function DataSourceSelector({
           </div>
           <div className="wf-subpanel">
             <h3 className="wf-subpanel-title">
-              Target Model Artifact &amp; Channel Alignment
+              Target Detector &amp; Channel Alignment
             </h3>
             <p className="muted-note" style={{ marginBottom: "10px" }}>
-              Select the trained <code className="mono">(run_id, channel_id)</code>{" "}
-              scaler and threshold artifact to score your uploaded telemetry against.
+              Choose the trained detector and reference channel matching your
+              uploaded telemetry dimensions.
             </p>
             {runSelectorBlock}
             {channelSelectorBlock}

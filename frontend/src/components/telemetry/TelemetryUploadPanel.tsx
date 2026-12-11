@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { TelemetryUploadResponse } from "../../api/types";
 import { useTelemetryUpload } from "../../hooks/useTelemetryUpload";
 
@@ -22,15 +22,13 @@ export function TelemetryUploadPanel({
   onClear,
 }: TelemetryUploadPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const { uploadState, uploadFile, clearUpload } = useTelemetryUpload(
     onUploaded,
     onClear
   );
 
-  const handleFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = event.target.files?.[0];
+  const processFile = async (file: File | undefined) => {
     if (!file) {
       return;
     }
@@ -40,53 +38,81 @@ export function TelemetryUploadPanel({
     });
   };
 
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    await processFile(event.target.files?.[0]);
+  };
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (uploadState.status !== "uploading") {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = () => {
+    setIsDragging(false);
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    if (uploadState.status === "uploading") {
+      return;
+    }
+    void processFile(event.dataTransfer.files?.[0]);
+  };
+
   return (
     <div className="upload-panel">
-      <div className="upload-panel-row">
-        <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="custom-telemetry-file" className="field-label">
-            Upload Custom Telemetry (.npy / .csv)
-          </label>
-          <input
-            ref={inputRef}
-            id="custom-telemetry-file"
-            type="file"
-            accept=".npy,.csv"
-            className="field-input mono"
-            disabled={uploadState.status === "uploading"}
-            onChange={(event) => void handleFileChange(event)}
-          />
-          <p className="muted-note" style={{ marginTop: "6px" }}>
-            <strong>Requirements:</strong> <code className="mono">.csv</code> (numeric
-            columns, optional <code className="mono">timestamp</code> column) or{" "}
-            <code className="mono">.npy</code> (<code className="mono">allow_pickle=False</code>
-            , 2D finite numeric matrix), max <code className="mono">10 MiB</code>
-            {expectedInputFeatures !== null
-              ? `, ${expectedInputFeatures} features expected`
-              : ""}
-            {windowLength !== null ? `, ≥ ${windowLength} timesteps` : ""}.
-          </p>
-          <p className="muted-note" style={{ marginTop: "4px" }}>
-            Validated on the backend via <code className="mono">POST /telemetry/upload</code>{" "}
-            for this session only. Uploaded files are <strong>not</strong> permanently
-            stored on the server, and bundled datasets/artifacts remain unmodified.
-          </p>
-        </div>
+      <div
+        className={`upload-dropzone${isDragging ? " upload-dropzone--dragging" : ""}`}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        <div className="upload-panel-row">
+          <div className="field" style={{ flex: 1 }}>
+            <label htmlFor="custom-telemetry-file" className="field-label">
+              Upload Custom Telemetry (.npy / .csv)
+            </label>
+            <p className="muted-note" style={{ marginBottom: "8px" }}>
+              Drag and drop a file here, or browse to select. Supported:{" "}
+              <code className="mono">.csv</code> (numeric columns) or{" "}
+              <code className="mono">.npy</code> (2D numeric matrix), max{" "}
+              <code className="mono">10 MiB</code>
+              {expectedInputFeatures !== null
+                ? `, ${expectedInputFeatures} features expected`
+                : ""}
+              {windowLength !== null ? `, ≥ ${windowLength} timesteps` : ""}.
+            </p>
+            <input
+              ref={inputRef}
+              id="custom-telemetry-file"
+              type="file"
+              accept=".npy,.csv"
+              className="field-input mono"
+              disabled={uploadState.status === "uploading"}
+              onChange={(event) => void handleFileChange(event)}
+            />
+          </div>
 
-        {uploadedTelemetry ? (
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={() => {
-              if (inputRef.current) {
-                inputRef.current.value = "";
-              }
-              clearUpload();
-            }}
-          >
-            Clear Upload
-          </button>
-        ) : null}
+          {uploadedTelemetry ? (
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => {
+                if (inputRef.current) {
+                  inputRef.current.value = "";
+                }
+                clearUpload();
+              }}
+            >
+              Clear Upload
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {uploadState.status === "uploading" ? (

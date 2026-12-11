@@ -1,29 +1,79 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import type { HealthStatusState } from "../../hooks/useHealthStatus";
+import "../../styles/landing.css";
 import { LandingNavbar } from "../landing/LandingNavbar";
 import { SiteFooter } from "../landing/SiteFooter";
-import { Button, StatusBadge } from "../ui";
+import { BrandMark } from "./BrandMark";
+
+type NavIconId = "home" | "overview" | "telemetry" | "runs" | "research" | "demo";
 
 interface NavItem {
   to: string;
   label: string;
+  icon: NavIconId;
   badge?: string;
   end?: boolean;
 }
 
 const PRIMARY_NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Home", end: true },
-  { to: "/overview", label: "Mission Overview" },
-  { to: "/telemetry", label: "Analyze Telemetry" },
-  { to: "/runs", label: "Experiment Runs" },
-  { to: "/research", label: "Research & Models" },
+  { to: "/", label: "Home", icon: "home", end: true },
+  { to: "/overview", label: "Mission Overview", icon: "overview" },
+  { to: "/telemetry", label: "Analyze Telemetry", icon: "telemetry" },
+  { to: "/runs", label: "Experiment Runs", icon: "runs" },
+  { to: "/research", label: "Research & Models", icon: "research" },
 ];
 
 const SECONDARY_NAV_ITEMS: NavItem[] = [
-  { to: "/demo", label: "Demo Mode", badge: "Guided" },
-  { to: "/#telemetry-primer", label: "How SatGuard Works" },
+  { to: "/demo", label: "Demo Mode", icon: "demo", badge: "Guided" },
 ];
+
+function renderNavIcon(icon: NavIconId) {
+  switch (icon) {
+    case "home":
+      return (
+        <svg className="nav-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2.5 7.2L8 2.5L13.5 7.2V13.5H9.8V9.5H6.2V13.5H2.5V7.2Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+      );
+    case "overview":
+      return (
+        <svg className="nav-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="2.2" y="2.2" width="4.8" height="4.8" stroke="currentColor" strokeWidth="1.3" />
+          <rect x="9" y="2.2" width="4.8" height="4.8" stroke="currentColor" strokeWidth="1.3" />
+          <rect x="2.2" y="9" width="4.8" height="4.8" stroke="currentColor" strokeWidth="1.3" />
+          <rect x="9" y="9" width="4.8" height="4.8" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      );
+    case "telemetry":
+      return (
+        <svg className="nav-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <polyline points="1.5,9.5 4.5,9.5 6.3,4 9.2,12 11.2,7.5 14.5,7.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "runs":
+      return (
+        <svg className="nav-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <line x1="2.5" y1="4" x2="13.5" y2="4" stroke="currentColor" strokeWidth="1.3" />
+          <line x1="2.5" y1="8" x2="13.5" y2="8" stroke="currentColor" strokeWidth="1.3" />
+          <line x1="2.5" y1="12" x2="10" y2="12" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      );
+    case "research":
+      return (
+        <svg className="nav-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <polygon points="8,2 13.5,5.2 13.5,10.8 8,14 2.5,10.8 2.5,5.2" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="8" cy="8" r="1.8" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      );
+    case "demo":
+      return (
+        <svg className="nav-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <polygon points="4.5,3 13,8 4.5,13" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+      );
+  }
+}
 
 export type AppShellHealth = HealthStatusState & {
   baseUrl: string;
@@ -36,38 +86,8 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-function renderHeaderStatus(health: HealthStatusState) {
-  if (health.status === "loading") {
-    return (
-      <StatusBadge tone="neutral" dot live>
-        API: Checking
-      </StatusBadge>
-    );
-  }
-  if (health.status === "error") {
-    return (
-      <StatusBadge tone="error" dot live>
-        API: Unavailable
-      </StatusBadge>
-    );
-  }
-  if (!health.data.runs_root_exists) {
-    return (
-      <StatusBadge tone="warn" dot live>
-        API: Connected (No Runs Root)
-      </StatusBadge>
-    );
-  }
-  return (
-    <StatusBadge tone="ok" dot live>
-      API: Connected
-    </StatusBadge>
-  );
-}
-
 export function AppShell({
   variant = "workspace",
-  health,
   children,
 }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -101,6 +121,14 @@ export function AppShell({
     <div className="app-shell">
       <header className="app-header">
         <div className="header-left">
+          <div className="header-brand-zone">
+            <BrandMark onClick={closeSidebar} />
+          </div>
+
+          <span className="brand-subtitle">Research Prototype</span>
+        </div>
+
+        <div className="header-right">
           <button
             type="button"
             className="menu-button"
@@ -113,60 +141,7 @@ export function AppShell({
           >
             {sidebarOpen ? "Close" : "Menu"}
           </button>
-
-          <Link to="/" className="brand-link" onClick={closeSidebar}>
-            <svg
-              className="brand-icon"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <polygon
-                points="12,2 21,7 21,17 12,22 3,17 3,7"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              />
-              <polyline
-                points="3,7 12,12 21,7"
-                stroke="currentColor"
-                strokeWidth="1.4"
-              />
-              <line
-                x1="12"
-                y1="12"
-                x2="12"
-                y2="22"
-                stroke="#F25C38"
-                strokeWidth="1.6"
-              />
-            </svg>
-            <span>SATGUARD</span>
-          </Link>
-
-          <span className="brand-subtitle">Research Prototype</span>
         </div>
-
-        {health ? (
-          <div className="header-right">
-            <span
-              className="header-endpoint mono"
-              title={`API Base URL: ${health.baseUrl}`}
-            >
-              {health.baseUrl}
-            </span>
-            {renderHeaderStatus(health)}
-            <Button
-              size="sm"
-              onClick={health.retry}
-              disabled={health.status === "loading"}
-              aria-label="Refresh API status"
-            >
-              {health.status === "loading" ? "Checking..." : "Refresh"}
-            </Button>
-          </div>
-        ) : null}
       </header>
 
       <div className="app-body">
@@ -196,7 +171,10 @@ export function AppShell({
                         }
                         onClick={closeSidebar}
                       >
-                        <span>{item.label}</span>
+                        <span className="nav-link-content">
+                          {renderNavIcon(item.icon)}
+                          <span>{item.label}</span>
+                        </span>
                         {item.badge ? (
                           <span className="nav-badge">{item.badge}</span>
                         ) : null}
@@ -208,37 +186,28 @@ export function AppShell({
             </div>
 
             <div>
-              <div className="sidebar-section-label">Guided &amp; Reference</div>
+              <div className="sidebar-section-label">Guided</div>
               <nav aria-label="Secondary navigation">
                 <ul className="nav-list">
-                  {SECONDARY_NAV_ITEMS.map((item) =>
-                    item.to.includes("#") ? (
-                      <li key={item.to}>
-                        <Link
-                          to={item.to}
-                          className="nav-link"
-                          onClick={closeSidebar}
-                        >
+                  {SECONDARY_NAV_ITEMS.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        className={({ isActive }) =>
+                          `nav-link nav-link--accent${isActive ? " active" : ""}`
+                        }
+                        onClick={closeSidebar}
+                      >
+                        <span className="nav-link-content">
+                          {renderNavIcon(item.icon)}
                           <span>{item.label}</span>
-                        </Link>
-                      </li>
-                    ) : (
-                      <li key={item.to}>
-                        <NavLink
-                          to={item.to}
-                          className={({ isActive }) =>
-                            `nav-link nav-link--accent${isActive ? " active" : ""}`
-                          }
-                          onClick={closeSidebar}
-                        >
-                          <span>{item.label}</span>
-                          {item.badge ? (
-                            <span className="nav-badge">{item.badge}</span>
-                          ) : null}
-                        </NavLink>
-                      </li>
-                    )
-                  )}
+                        </span>
+                        {item.badge ? (
+                          <span className="nav-badge">{item.badge}</span>
+                        ) : null}
+                      </NavLink>
+                    </li>
+                  ))}
                 </ul>
               </nav>
             </div>

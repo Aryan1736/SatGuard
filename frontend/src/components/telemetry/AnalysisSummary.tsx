@@ -116,28 +116,18 @@ export function AnalysisSummary({
     >
       <div className="wf-results-banner">
         <div>
-          <p className="wf-step-kicker">
-            STEP 5 · ANALYSIS COMPLETE ·{" "}
-            {intervalCount === 0
-              ? "NO THRESHOLD EXCEEDANCES"
-              : `${intervalCount} DETECTED ${intervalCount === 1 ? "INTERVAL" : "INTERVALS"}`}
-          </p>
+          <p className="wf-step-kicker">ANALYSIS COMPLETE</p>
           <h2 className="card-title">
             {intervalCount === 0
               ? "No anomalous intervals detected"
               : `${intervalCount} anomalous ${intervalCount === 1 ? "interval" : "intervals"} detected`}
           </h2>
           <p className="alert-body" style={{ marginTop: "6px" }}>
-            Scored <code className="mono">{score.n_timesteps}</code> timesteps on{" "}
-            <code className="mono">{score.channel_id}</code> ({datasetDisplay}) using{" "}
-            <code className="mono">{score.run_id}</code> (threshold{" "}
-            <code className="mono">{score.threshold.toFixed(4)}</code>).{" "}
+            Evaluated <code className="mono">{score.n_timesteps.toLocaleString()}</code>{" "}
+            timesteps on <code className="mono">{score.channel_id}</code> ({datasetDisplay}).{" "}
             {intervalCount > 0
-              ? "Review the score timeline below, select any interval to inspect channel evidence, or export intervals as CSV/JSON."
-              : "Zero detections is a valid outcome: all windows remained below the saved validation threshold. This does not confirm physical fault absence."}
-            {telemetrySource === "upload"
-              ? " Ground-truth reference labels are not applicable to custom uploaded telemetry."
-              : ""}
+              ? "Select any flagged interval below to inspect contributing sensor channels."
+              : "All windows remained below the detection threshold. This does not confirm physical fault absence."}
           </p>
         </div>
         <span
@@ -153,76 +143,92 @@ export function AnalysisSummary({
 
       <dl className="wf-summary-strip" aria-label="Results overview metrics">
         <div>
-          <dt>Dataset &amp; Channel</dt>
-          <dd className="mono">
-            {datasetDisplay} · {score.channel_id}
-          </dd>
-          <dd className="wf-helper-text mono">
-            {score.n_timesteps.toLocaleString()} steps ·{" "}
-            {score.n_windows.toLocaleString()} windows
-          </dd>
-        </div>
-        <div>
-          <dt>Model &amp; Run</dt>
-          <dd className="mono">{score.run_id}</dd>
-          <dd className="wf-helper-text mono">{score.model_type}</dd>
-        </div>
-        <div>
           <dt>Detected Intervals</dt>
           <dd className="mono">{intervalCount}</dd>
-          <dd className="wf-helper-text mono">
-            {scoreStats.anomalousSteps.toLocaleString()} steps (
-            {scoreStats.anomalousPct.toFixed(1)}%) above threshold
+          <dd className="wf-helper-text">
+            {groundTruthAvailable && gtBreakdown
+              ? `${gtBreakdown.matchedDetectedCount} overlapping reference · ${gtBreakdown.missedGroundTruthIntervals.length} reference missed`
+              : telemetrySource === "upload"
+                ? "Custom upload (no reference labels)"
+                : (groundTruthUnavailableReason ?? "Reference labels unavailable")}
           </dd>
         </div>
         <div>
-          <dt>Score vs. Threshold</dt>
+          <dt>Flagged Timesteps</dt>
           <dd className="mono">
-            Peak {formatScoreValue(scoreStats.peakScore)} · Mean{" "}
-            {formatScoreValue(scoreStats.meanScore)}
-          </dd>
-          <dd className="wf-helper-text mono">
-            Threshold {score.threshold.toFixed(4)} ({score.threshold_method})
-          </dd>
-        </div>
-        <div>
-          <dt>Ground Truth (Eval Ref)</dt>
-          <dd className="mono">
-            {telemetrySource === "upload"
-              ? "Not applicable"
-              : groundTruthAvailable
-                ? `${groundTruthIntervals.length} labeled ${groundTruthIntervals.length === 1 ? "interval" : "intervals"}`
-                : "Unavailable"}
+            {scoreStats.anomalousSteps.toLocaleString()} /{" "}
+            {score.n_timesteps.toLocaleString()}
           </dd>
           <dd className="wf-helper-text">
-            {telemetrySource === "upload"
-              ? "Custom uploads have no benchmark labels"
-              : gtBreakdown
-                ? `${gtBreakdown.matchedDetectedCount} overlapping · ${gtBreakdown.missedGroundTruthIntervals.length} missed`
-                : (groundTruthUnavailableReason ??
-                  "Missing labels are never treated as normal telemetry")}
+            Timesteps exceeding threshold
+          </dd>
+        </div>
+        <div>
+          <dt>Above Threshold</dt>
+          <dd className="mono">{scoreStats.anomalousPct.toFixed(1)}%</dd>
+          <dd className="wf-helper-text mono">
+            Threshold {score.threshold.toFixed(4)}
           </dd>
         </div>
       </dl>
 
-      {evalMicroMetrics ? (
-        <div
-          className="wf-eval-context"
-          aria-label="Run-level held-out evaluation benchmark"
-        >
-          <span className="ov-kv-label">
-            Saved Run Benchmark (run_summary.json · held-out split, not
-            single-channel)
-          </span>
-          <div className="wf-eval-chips">
-            {evalMicroMetrics.map((m) => (
-              <span key={m.label} className="wf-eval-chip mono">
-                {m.label}: <strong>{m.value}</strong>
-              </span>
-            ))}
+      <details className="wf-details-disclosure">
+        <summary>Technical Details</summary>
+        <dl className="wf-details-grid">
+          <div>
+            <dt>Run &amp; Model Identifier</dt>
+            <dd className="mono">
+              {score.run_id} ({score.model_type})
+            </dd>
           </div>
-        </div>
-      ) : null}
+          <div>
+            <dt>Threshold Method</dt>
+            <dd className="mono">
+              {score.threshold.toFixed(4)} ({score.threshold_method})
+            </dd>
+          </div>
+          <div>
+            <dt>Window Count</dt>
+            <dd className="mono">{score.n_windows.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Peak / Mean Score</dt>
+            <dd className="mono">
+              {formatScoreValue(scoreStats.peakScore)} /{" "}
+              {formatScoreValue(scoreStats.meanScore)}
+            </dd>
+          </div>
+          <div>
+            <dt>Ground Truth (Eval Ref)</dt>
+            <dd className="mono">
+              {telemetrySource === "upload"
+                ? "Not applicable"
+                : groundTruthAvailable
+                  ? `${groundTruthIntervals.length} labeled ${groundTruthIntervals.length === 1 ? "interval" : "intervals"}`
+                  : "Unavailable"}
+            </dd>
+          </div>
+        </dl>
+
+        {evalMicroMetrics ? (
+          <div
+            className="wf-eval-context"
+            aria-label="Run-level held-out evaluation benchmark"
+          >
+            <span className="ov-kv-label">
+              Saved Run Benchmark (run_summary.json · held-out split, not
+              single-channel)
+            </span>
+            <div className="wf-eval-chips">
+              {evalMicroMetrics.map((m) => (
+                <span key={m.label} className="wf-eval-chip mono">
+                  {m.label}: <strong>{m.value}</strong>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </details>
 
       <p className="wf-helper-text" style={{ marginTop: "10px" }}>
         Research note: Anomaly scores indicate unusual temporal patterns relative

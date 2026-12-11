@@ -1,291 +1,559 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SpacecraftHero } from "../components/landing/SpacecraftHero";
 import "../styles/landing.css";
 
-const WORKFLOW_STEPS = [
+const PROBLEM_CARDS = [
+  {
+    code: "01 · CHALLENGE",
+    label: "PROBLEM",
+    copy: "Spacecraft constantly send information about their sensors and systems. These readings change over time, and unusual patterns can be difficult to identify manually.",
+  },
+  {
+    code: "02 · APPROACH",
+    label: "SOLUTION",
+    copy: "SatGuard analyzes these readings, learns patterns from historical data and highlights periods that look unusual.",
+  },
+  {
+    code: "03 · RESULT",
+    label: "VALUE",
+    copy: "Researchers can inspect flagged periods, examine contributing sensor channels and understand where further investigation may be useful.",
+  },
+];
+
+type WorkflowIconId = "collect" | "learn" | "detect" | "investigate";
+
+const WORKFLOW_STEPS: Array<{
+  step: string;
+  icon: WorkflowIconId;
+  title: string;
+  summary: string;
+}> = [
   {
     step: "01",
-    title: "Telemetry Ingestion & Validation",
+    icon: "collect",
+    title: "Collect spacecraft data",
     summary:
-      "Reads multi-channel NASA SMAP and MSL time-series arrays without modifying originals, checking 2D shapes, feature parity, and finite numeric values while splitting chronologically.",
+      "SatGuard works with time-based readings collected from spacecraft sensors.",
   },
   {
     step: "02",
-    title: "Train-Only Scaling & Windowing",
+    icon: "learn",
+    title: "Learn normal patterns",
     summary:
-      "Fits normalization parameters strictly on normal training data (TelemetryScaler) and slices sequences into fixed-length windows (default length 100, stride 10) without future leakage.",
+      "Machine learning models learn patterns from historical telemetry.",
   },
   {
     step: "03",
-    title: "Scoring & Validation Thresholds",
+    icon: "detect",
+    title: "Detect unusual behavior",
     summary:
-      "Computes anomaly scores on held-out windows and selects alert thresholds using validation data only (quantile, target_far, or mean_std)—never tuning on the final test set.",
+      "The system identifies readings and time periods that differ from learned patterns.",
   },
   {
     step: "04",
-    title: "Alert Intervals & Channel Evidence",
+    icon: "investigate",
+    title: "Investigate the results",
     summary:
-      "Maps overlapping window scores to timesteps via elementwise maximum, groups detections into [start_idx, end_idx] intervals, and surfaces contributing features where supported.",
+      "Explore flagged intervals, anomaly scores and contributing sensor channels.",
   },
 ];
+
+function renderWorkflowIcon(icon: WorkflowIconId) {
+  switch (icon) {
+    case "collect":
+      return (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="2.5" y="4" width="15" height="3.5" stroke="currentColor" strokeWidth="1.4" />
+          <rect x="2.5" y="9.5" width="15" height="3.5" stroke="currentColor" strokeWidth="1.4" />
+          <line x1="5" y1="15.5" x2="15" y2="15.5" stroke="#F25C38" strokeWidth="1.4" />
+        </svg>
+      );
+    case "learn":
+      return (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <polyline
+            points="2,13 6,13 8,7 11.5,14.5 14,9.5 18,9.5"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="14" cy="9.5" r="2" fill="#F25C38" />
+        </svg>
+      );
+    case "detect":
+      return (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <line x1="2.5" y1="12" x2="17.5" y2="12" stroke="#F59E0B" strokeWidth="1.3" strokeDasharray="2.5 2" />
+          <polyline
+            points="2.5,14.5 6.5,14 9,5.5 12,14 17.5,14.5"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case "investigate":
+      return (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="3" y="10" width="3" height="6.5" stroke="currentColor" strokeWidth="1.3" />
+          <rect x="8.5" y="4" width="3" height="12.5" stroke="#F25C38" strokeWidth="1.3" />
+          <rect x="14" y="7.5" width="3" height="9" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      );
+  }
+}
 
 const MODEL_FAMILIES = [
   {
     stage: "E1",
     family: "Statistical Baselines",
-    title: "Robust Z-Score & EWMA",
+    title: "Statistical Anomaly Detection",
+    description:
+      "Identifies readings that behave differently from typical historical patterns using statistical techniques.",
+    technicalTags: ["Robust Z-Score", "EWMA", "Training-fitted scaling"],
     classes: "RobustZScoreBaseline · EWMABaseline",
-    role: "Interpretable reference detectors using training-fitted median/MAD scaling or exponentially weighted moving averages, with per-feature score contributions.",
-    evidence: "Baseline reference carried forward for Phase 3 inference.",
+    evidence: "Baseline reference with per-feature score contributions.",
   },
   {
     stage: "E2",
-    family: "Classical ML",
-    title: "Isolation Forest",
+    family: "Isolation Forest",
+    title: "Finding Unusual Patterns",
+    description:
+      "Identifies unusual combinations of telemetry measurements using a classical machine learning approach.",
+    technicalTags: [
+      "Isolation Forest",
+      "Window-based features",
+      "Deterministic configuration",
+    ],
     classes: "IsolationForestBaseline",
-    role: "Non-deep detector fitted on deterministic window summary features with fixed random_state reproducibility.",
     evidence: "Evaluated on SMAP-52 & MSL-26; no per-channel attribution.",
   },
   {
     stage: "E3",
-    family: "Neural Reconstruction",
-    title: "Compact Autoencoder",
+    family: "Reconstruction Autoencoder",
+    title: "Learning Normal Behavior",
+    description:
+      "Learns to reconstruct familiar telemetry patterns and uses reconstruction differences to identify unusual behavior.",
+    technicalTags: [
+      "PyTorch",
+      "Reconstruction error",
+      "Per-feature contributions",
+    ],
     classes: "ReconstructionAutoencoder",
-    role: "PyTorch autoencoder trained on normal windows that scores held-out telemetry by reconstruction error and retains per-feature error contributions.",
     evidence: "SMAP-52: 0.338 FA events/1k steps, 36/66 event recall (F1 0.223).",
   },
   {
     stage: "E4",
-    family: "Neural Forecasting",
-    title: "Causal 1D CNN Forecaster",
+    family: "Forecasting CNN",
+    title: "Predicting Telemetry Patterns",
+    description:
+      "Predicts upcoming telemetry readings from previous observations and flags unusually large prediction errors.",
+    technicalTags: [
+      "Causal 1D CNN",
+      "Forecasting error",
+      "Temporal context",
+    ],
     classes: "ForecastingCNN",
-    role: "Compact causal 1D convolutional network predicting future telemetry steps from prior context without future observation leakage.",
     evidence: "SMAP-52: 43/66 event recall (F1 0.234, 0.898 FA/1k); MSL-26: 24/34.",
   },
 ];
 
-const PIPELINE_CELLS = [
-  { code: "E1", label: "Z-Score & EWMA" },
-  { code: "E2", label: "Isolation Forest" },
-  { code: "E3", label: "Autoencoder" },
-  { code: "E4", label: "1D CNN Forecaster" },
-  { code: "DATA", label: "52 SMAP · 26 MSL" },
-  { code: "API", label: "FastAPI /score" },
+const EVALUATION_METRICS = [
+  {
+    name: "Precision",
+    summary: "Share of flagged detections that correspond to labeled anomalies.",
+  },
+  {
+    name: "Recall",
+    summary: "Share of labeled anomalous timesteps successfully detected.",
+  },
+  {
+    name: "F1 Score",
+    summary: "Harmonic balance between precision and recall.",
+  },
+  {
+    name: "False Alarms",
+    summary: "False-alarm events per 1,000 timesteps on held-out sequences.",
+  },
+  {
+    name: "Detection Delay",
+    summary: "Steps elapsed between anomaly onset and first detection.",
+  },
+  {
+    name: "Event-Level Detection",
+    summary: "Fraction of distinct anomaly intervals caught as whole events.",
+  },
 ];
 
 export function LandingPage() {
+  const [pipelineOpen, setPipelineOpen] = useState(false);
+  const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>({});
+
+  const toggleModel = (stage: string) => {
+    setExpandedModels((prev) => ({ ...prev, [stage]: !prev[stage] }));
+  };
+
   return (
     <>
-      {/* Asymmetric Editorial Hero */}
-          <section className="ts-hero" aria-labelledby="hero-heading">
-            <div className="ts-container ts-hero-grid">
-              <div className="ts-hero-copy">
-                <p className="ts-kicker">NASA SMAP / MSL RESEARCH PROTOTYPE</p>
-                <h1 id="hero-heading" className="ts-hero-title">
-                  Detecting unusual behavior in spacecraft telemetry
-                </h1>
-                <p className="ts-hero-subtitle">
-                  SatGuard analyzes spacecraft telemetry—time-ordered sensor and
-                  command readings—to flag unusual temporal behavior against
-                  validation-selected thresholds. Try Demo Mode to run a real
-                  preconfigured analysis immediately without training models or
-                  downloading datasets. Anomaly scores highlight unusual
-                  patterns, not confirmed spacecraft failures.
-                </p>
+      {/* Hero Section */}
+      <section className="ts-hero" aria-labelledby="hero-heading">
+        <div className="ts-container ts-hero-grid">
+          <div className="ts-hero-copy">
+            <p className="ts-kicker">SPACECRAFT TELEMETRY MONITORING</p>
+            <h1 id="hero-heading" className="ts-hero-title">
+              Making spacecraft data easier to understand.
+            </h1>
+            <p className="ts-hero-lead">
+              Find unusual patterns in spacecraft sensor readings with
+              AI-powered anomaly detection.
+            </p>
+            <p className="ts-hero-subtitle">
+              SatGuard analyzes historical spacecraft telemetry, highlights
+              unusual behavior and helps researchers investigate when and where
+              it happened.
+            </p>
 
-                <div className="ts-hero-actions">
-                  <Link
-                    to="/demo"
-                    className="ts-split-btn ts-split-btn--accent"
-                  >
-                    <span className="ts-split-label">Try Demo</span>
-                    <span
-                      className="ts-split-arrow ts-split-arrow--dark"
-                      aria-hidden="true"
-                    >
-                      →
-                    </span>
-                  </Link>
-                  <Link
-                    to="/overview"
-                    className="ts-split-btn ts-split-btn--light"
-                  >
-                    <span className="ts-split-label">Enter Mission Control</span>
-                    <span
-                      className="ts-split-arrow ts-split-arrow--accent"
-                      aria-hidden="true"
-                    >
-                      →
-                    </span>
-                  </Link>
-                </div>
-              </div>
-
-              <div className="ts-hero-visual">
-                <SpacecraftHero />
-              </div>
-            </div>
-          </section>
-
-          {/* Section 1: How It Works */}
-          <section
-            id="telemetry-primer"
-            className="ts-band"
-            aria-labelledby="how-it-works-heading"
-          >
-            <div className="ts-container">
-              <div className="ts-band-header">
-                <p className="ts-kicker">01 · HOW IT WORKS</p>
-                <h2 id="how-it-works-heading" className="ts-band-title">
-                  From raw sensor streams to inspectable anomaly intervals
-                </h2>
-                <p className="ts-band-subtitle">
-                  Training, evaluation, and the FastAPI inference service share
-                  the same preprocessing, windowing, and scoring pipeline so
-                  held-out results remain consistent and leakage-free.
-                </p>
-              </div>
-
-              <div className="ts-workflow-grid">
-                {WORKFLOW_STEPS.map((item) => (
-                  <article key={item.step} className="ts-workflow-cell">
-                    <span className="ts-workflow-step">{item.step}</span>
-                    <h3 className="ts-workflow-title">{item.title}</h3>
-                    <p className="ts-workflow-copy">{item.summary}</p>
-                  </article>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* Section 2: Models */}
-          <section
-            id="research-models"
-            className="ts-band"
-            aria-labelledby="models-heading"
-          >
-            <div className="ts-container">
-              <div className="ts-band-header">
-                <p className="ts-kicker">02 · MODELS</p>
-                <h2 id="models-heading" className="ts-band-title">
-                  Statistical baselines and compact neural detectors (E1–E4)
-                </h2>
-                <p className="ts-band-subtitle">
-                  SatGuard builds complexity incrementally—evaluating simple
-                  interpretable detectors alongside compact neural models under
-                  the exact same split and event-level metrics.
-                </p>
-              </div>
-
-              <div className="ts-models-grid">
-                {MODEL_FAMILIES.map((model) => (
-                  <article key={model.stage} className="ts-model-cell">
-                    <div className="ts-model-top">
-                      <span className="ts-model-stage">{model.stage}</span>
-                      <span className="ts-model-family">{model.family}</span>
-                    </div>
-                    <h3 className="ts-model-title">{model.title}</h3>
-                    <p className="ts-model-classes">{model.classes}</p>
-                    <p className="ts-model-copy">{model.role}</p>
-                    <p className="ts-model-evidence">
-                      <span className="ts-status-dot" aria-hidden="true" />
-                      <span>{model.evidence}</span>
-                    </p>
-                  </article>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* Section 3: Research Scope, Dataset & Integrity */}
-          <section
-            id="research-scope"
-            className="ts-band"
-            aria-labelledby="research-heading"
-          >
-            <div className="ts-container ts-editorial-grid">
-              <div className="ts-editorial-col ts-editorial-col--left">
-                <p className="ts-kicker">03 · RESEARCH SCOPE &amp; DATASET</p>
-                <h2 id="research-heading" className="ts-editorial-heading">
-                  NASA SMAP &amp; MSL benchmark evaluation
-                </h2>
-                <p className="ts-editorial-copy">
-                  Evaluations use public NASA SMAP and MSL telemetry arrays
-                  tracked via an immutable dataset manifest. Of{" "}
-                  <code className="mono">53</code> included SMAP channels (
-                  <code className="mono">P-2</code> and{" "}
-                  <code className="mono">T-10</code> excluded for label
-                  ambiguity), <code className="mono">52</code> are eligible for
-                  window evaluation (<code className="mono">D-12</code> excluded
-                  due to <code className="mono">val_len=63 &lt; 100</code>). On
-                  MSL, <code className="mono">26/27</code> labeled channels are
-                  eligible (<code className="mono">T-9</code> excluded).
-                </p>
-                <p className="ts-editorial-copy">
-                  Headline F1 alone is insufficient for rare anomalies;
-                  SatGuard reports precision, recall, event-level recall,
-                  false-alarm events per 1k steps, and mean detection delay.
-                </p>
-              </div>
-
-              <div className="ts-editorial-col ts-editorial-col--right">
-                <p className="ts-kicker">VISUAL EPISTEMOLOGY &amp; LIMITATIONS</p>
-                <h2 className="ts-editorial-heading">
-                  Clear separation between detections and labels
-                </h2>
-
-                <div className="ts-epistemology" aria-label="Chart visual key">
-                  <div className="ts-epi-row">
-                    <span className="ts-epi-item">
-                      <span className="ts-epi-swatch ts-epi-swatch--detection" />
-                      Model Detection
-                    </span>
-                    <span className="ts-epi-item">
-                      <span className="ts-epi-swatch ts-epi-swatch--threshold" />
-                      Validation Threshold
-                    </span>
-                    <span className="ts-epi-item">
-                      <span className="ts-epi-swatch ts-epi-swatch--truth" />
-                      Ground Truth (Separate Track)
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  className="ts-disclaimer"
-                  role="note"
-                  aria-label="Research prototype disclaimer"
+            <div className="ts-hero-actions">
+              <Link to="/demo" className="ts-split-btn ts-split-btn--accent">
+                <span className="ts-split-label">TRY INTERACTIVE DEMO</span>
+                <span
+                  className="ts-split-arrow ts-split-arrow--dark"
+                  aria-hidden="true"
                 >
-                  <strong>Research Prototype Disclaimer:</strong> SatGuard is{" "}
-                  <strong>not flight-qualified</strong> and is not suitable for
-                  operational spacecraft monitoring. An anomaly score indicates
-                  unusual temporal behavior—it does not establish a physical
-                  fault or diagnose root cause.
+                  →
+                </span>
+              </Link>
+              <Link to="/overview" className="ts-split-btn ts-split-btn--light">
+                <span className="ts-split-label">EXPLORE THE PLATFORM</span>
+                <span
+                  className="ts-split-arrow ts-split-arrow--accent"
+                  aria-hidden="true"
+                >
+                  →
+                </span>
+              </Link>
+            </div>
+
+            <p className="ts-hero-context">
+              Research prototype · NASA SMAP / MSL benchmark data
+            </p>
+          </div>
+
+          <div className="ts-hero-visual">
+            <SpacecraftHero />
+          </div>
+        </div>
+      </section>
+
+      {/* What Is SatGuard? */}
+      <section
+        id="what-is-satguard"
+        className="ts-band"
+        aria-labelledby="what-is-heading"
+      >
+        <div className="ts-container">
+          <div className="ts-band-header">
+            <p className="ts-kicker">01 · WHAT IS SATGUARD</p>
+            <h2 id="what-is-heading" className="ts-band-title">
+              What happens when spacecraft data becomes difficult to interpret?
+            </h2>
+          </div>
+
+          <div className="ts-problem-grid">
+            {PROBLEM_CARDS.map((card) => (
+              <article key={card.label} className="ts-problem-cell">
+                <div className="ts-problem-head">
+                  <span className="ts-workflow-step">{card.code}</span>
+                  <span className="ts-problem-badge">{card.label}</span>
                 </div>
+                <p className="ts-problem-copy">{card.copy}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
 
-                <p className="ts-attribution-note">
-                  Spacecraft 3D visualization uses the public-domain{" "}
-                  <code className="mono">SMAP</code> spacecraft model courtesy
-                  of NASA/JPL-Caltech, presented for research illustration
-                  without NASA endorsement.
-                </p>
+      {/* Section 1: How It Works */}
+      <section
+        id="telemetry-primer"
+        className="ts-band"
+        aria-labelledby="how-it-works-heading"
+      >
+        <div className="ts-container">
+          <div className="ts-band-header">
+            <p className="ts-kicker">02 · HOW IT WORKS</p>
+            <h2 id="how-it-works-heading" className="ts-band-title">
+              From raw sensor streams to inspectable anomaly intervals
+            </h2>
+            <p className="ts-band-subtitle">
+              A consistent four-step workflow turns time-ordered spacecraft
+              telemetry into clear, reviewable detections.
+            </p>
+          </div>
+
+          <div className="ts-workflow-grid">
+            {WORKFLOW_STEPS.map((item) => (
+              <article key={item.step} className="ts-workflow-cell">
+                <div className="ts-workflow-top">
+                  <span className="ts-workflow-step">{item.step}</span>
+                  <span className="ts-workflow-icon">
+                    {renderWorkflowIcon(item.icon)}
+                  </span>
+                </div>
+                <h3 className="ts-workflow-title">{item.title}</h3>
+                <p className="ts-workflow-copy">{item.summary}</p>
+              </article>
+            ))}
+          </div>
+
+          <div className="ts-disclosure">
+            <button
+              type="button"
+              className="ts-disclosure-trigger"
+              aria-expanded={pipelineOpen}
+              aria-controls="technical-pipeline-panel"
+              onClick={() => setPipelineOpen((open) => !open)}
+            >
+              <span className="ts-disclosure-leading">
+                <span className="ts-disclosure-indicator" aria-hidden="true" />
+                <span className="ts-disclosure-labels">
+                  <span className="ts-disclosure-title">
+                    Technical pipeline
+                  </span>
+                  <span className="ts-disclosure-subtitle">
+                    Preprocessing, windowing &amp; validation
+                  </span>
+                </span>
+              </span>
+              <svg
+                className={`ts-disclosure-chevron${pipelineOpen ? " is-open" : ""}`}
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <polyline
+                  points="4,6 8,10 12,6"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            <div
+              id="technical-pipeline-panel"
+              className={`ts-disclosure-collapse${pipelineOpen ? " is-open" : ""}`}
+              aria-hidden={!pipelineOpen}
+            >
+              <div className="ts-disclosure-collapse-inner">
+                <div className="ts-disclosure-body">
+                  <p>
+                    SatGuard reads multi-channel NASA SMAP and MSL arrays without
+                    modifying originals, fits{" "}
+                    <code className="mono">TelemetryScaler</code> strictly on
+                    normal training splits, slices sequences into fixed sliding
+                    windows (default length 100, stride 10) without future
+                    leakage, calibrates thresholds on validation splits only (
+                    <code className="mono">quantile</code>,{" "}
+                    <code className="mono">target_far</code>, or{" "}
+                    <code className="mono">mean_std</code>), and groups
+                    contiguous detections into{" "}
+                    <code className="mono">[start_idx, end_idx]</code> intervals
+                    with per-channel evidence where supported.
+                  </p>
+                </div>
               </div>
             </div>
-          </section>
+          </div>
+        </div>
+      </section>
 
-          {/* Bottom Bordered Architectural Strip */}
-          <section className="ts-strip-band" aria-label="System components">
-            <div className="ts-container">
-              <div className="ts-strip-grid">
-                {PIPELINE_CELLS.map((cell) => (
-                  <div key={cell.code} className="ts-strip-cell">
-                    <span className="ts-strip-code">{cell.code}</span>
-                    <span className="ts-strip-label">{cell.label}</span>
+      {/* Section 2: Models */}
+      <section
+        id="research-models"
+        className="ts-band"
+        aria-labelledby="models-heading"
+      >
+        <div className="ts-container">
+          <div className="ts-band-header">
+            <p className="ts-kicker">03 · MODELS</p>
+            <h2 id="models-heading" className="ts-band-title">
+              Four anomaly-detection approaches evaluated side by side (E1–E4)
+            </h2>
+            <p className="ts-band-subtitle">
+              SatGuard compares interpretable statistical baselines with compact
+              neural models under the exact same data splits and evaluation
+              metrics.
+            </p>
+          </div>
+
+          <div className="ts-models-grid">
+            {MODEL_FAMILIES.map((model) => {
+              const isExpanded = Boolean(expandedModels[model.stage]);
+              const panelId = `model-details-${model.stage}`;
+              return (
+                <article key={model.stage} className="ts-model-cell">
+                  <div className="ts-model-top">
+                    <span className="ts-model-stage">{model.stage}</span>
+                    <span className="ts-model-family">{model.family}</span>
                   </div>
-                ))}
+                  <h3 className="ts-model-title">{model.title}</h3>
+                  <p className="ts-model-copy">{model.description}</p>
+
+                  <div className="ts-model-details">
+                    <button
+                      type="button"
+                      className="ts-model-details-trigger"
+                      aria-expanded={isExpanded}
+                      aria-controls={panelId}
+                      onClick={() => toggleModel(model.stage)}
+                    >
+                      <span>Technical details</span>
+                      <svg
+                        className={`ts-disclosure-chevron${isExpanded ? " is-open" : ""}`}
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <polyline
+                          points="4,6 8,10 12,6"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+
+                    {isExpanded ? (
+                      <div id={panelId} className="ts-model-details-body">
+                        <div className="ts-model-tags">
+                          {model.technicalTags.map((tag) => (
+                            <span key={tag} className="ts-model-tag">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="ts-model-classes">{model.classes}</p>
+                        <p className="ts-model-evidence">
+                          <span className="ts-status-dot" aria-hidden="true" />
+                          <span>{model.evidence}</span>
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 3: Research Scope & Dataset */}
+      <section
+        id="research-scope"
+        className="ts-band"
+        aria-labelledby="research-heading"
+      >
+        <div className="ts-container ts-editorial-grid">
+          <div className="ts-editorial-col ts-editorial-col--left">
+            <p className="ts-kicker">04 · RESEARCH &amp; DATASET</p>
+            <h2 id="research-heading" className="ts-editorial-heading">
+              Built and evaluated using real spacecraft telemetry.
+            </h2>
+            <p className="ts-editorial-copy">
+              SatGuard uses publicly available NASA SMAP and MSL telemetry
+              benchmarks to evaluate how different anomaly-detection approaches
+              identify unusual behavior in spacecraft sensor data.
+            </p>
+            <ul className="ts-research-points">
+              <li>
+                <strong>Public benchmark datasets:</strong> Tracked via an
+                immutable manifest covering <code className="mono">52</code>{" "}
+                eligible SMAP channels (<code className="mono">P-2</code>,{" "}
+                <code className="mono">T-10</code>, and{" "}
+                <code className="mono">D-12</code> excluded) and{" "}
+                <code className="mono">26/27</code> MSL channels (
+                <code className="mono">T-9</code> excluded).
+              </li>
+              <li>
+                <strong>Multiple model families:</strong> Evaluates statistical
+                baselines, classical ML, and compact PyTorch detectors on the
+                same benchmark sequences.
+              </li>
+              <li>
+                <strong>Leakage-free splits:</strong> Training, validation, and
+                held-out test splits are separated chronologically, with
+                thresholds tuned on validation data only.
+              </li>
+              <li>
+                <strong>Beyond accuracy alone:</strong> Rare anomalies require
+                event-level recall, false-alarm rate, and detection delay
+                alongside precision and F1.
+              </li>
+            </ul>
+          </div>
+
+          <div className="ts-editorial-col ts-editorial-col--right">
+            <p className="ts-kicker">EVALUATION METHODOLOGY &amp; INTEGRITY</p>
+            <h2 className="ts-editorial-heading">
+              Clear metrics and honest separation of detections from labels
+            </h2>
+
+            <div className="ts-metrics-grid" aria-label="Research evaluation metrics">
+              {EVALUATION_METRICS.map((metric) => (
+                <div key={metric.name} className="ts-metric-cell">
+                  <span className="ts-metric-name">{metric.name}</span>
+                  <span className="ts-metric-desc">{metric.summary}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="ts-epistemology" aria-label="Chart visual key">
+              <div className="ts-epi-row">
+                <span className="ts-epi-item">
+                  <span className="ts-epi-swatch ts-epi-swatch--detection" />
+                  Model Detection
+                </span>
+                <span className="ts-epi-item">
+                  <span className="ts-epi-swatch ts-epi-swatch--threshold" />
+                  Validation Threshold
+                </span>
+                <span className="ts-epi-item">
+                  <span className="ts-epi-swatch ts-epi-swatch--truth" />
+                  Ground Truth (Separate Track)
+                </span>
               </div>
             </div>
-          </section>
+
+            <div
+              className="ts-disclaimer"
+              role="note"
+              aria-label="Research prototype disclaimer"
+            >
+              <strong>Research Prototype Disclaimer:</strong> SatGuard is a
+              research prototype, not a flight-qualified monitoring system. An
+              anomaly indicates unusual behavior; it does not confirm a
+              spacecraft fault or diagnose its physical cause.
+            </div>
+
+            <p className="ts-attribution-note">
+              Spacecraft 3D visualization uses the public-domain{" "}
+              <code className="mono">SMAP</code> spacecraft model courtesy of
+              NASA/JPL-Caltech, presented for research illustration without NASA
+              endorsement.
+            </p>
+          </div>
+        </div>
+      </section>
     </>
   );
 }
