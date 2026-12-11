@@ -59,7 +59,67 @@ SatGuard investigates a focused research question:
 
 ## 6. Application Screenshots
 
-*No application screenshot image assets are currently checked into the repository.* You can explore the live interface locally in minutes via [Docker Quick Start](#15-docker-quick-start).
+Explore the SatGuard interface, from its spacecraft monitoring experience to model evaluation and telemetry anomaly investigation.
+
+### A. Platform Overview
+
+<p align="center">
+  <img src="docs/assests/screenshots/landing-page.png" alt="SatGuard Landing Page" width="860" />
+</p>
+
+**SatGuard Landing Page** — The main landing page introduces spacecraft telemetry monitoring, the anomaly detection approach, and the platform's core capabilities.
+
+---
+
+### B. Guided Demonstration
+
+<p align="center">
+  <img src="docs/assests/screenshots/demo.png" alt="Interactive Demo Mode" width="860" />
+</p>
+
+**Interactive Demo Mode** — A guided walkthrough demonstrating how SatGuard identifies unusual telemetry patterns and helps users investigate detected intervals. In this view, the scenario is visibly badged as **`NASA SMAP Public Benchmark (Held-Out Test Split)`**; when NASA benchmark artifacts are absent on a clean checkout, Demo Mode falls back to `synthetic_demo` (`SYN-1`) and labels it explicitly as synthetic demo data.
+
+---
+
+### C. Telemetry Analysis
+
+<p align="center">
+  <img src="docs/assests/screenshots/telemetry.png" alt="Telemetry Analysis Workspace" width="860" />
+</p>
+
+**Telemetry Analysis Workspace** — The analysis interface allows users to select NASA benchmark channels, upload custom `.npy`/`.csv` telemetry, and select trained anomaly detectors.
+
+<p align="center">
+  <img src="docs/assests/screenshots/telemetry-graph.png" alt="Telemetry & Anomaly Score Timeline" width="860" />
+</p>
+
+**Telemetry & Anomaly Score Timeline** — Visualizes observed telemetry, model-generated anomaly scores, detection thresholds (`1.0656`), and reference ground-truth intervals as separate visual layers.
+
+---
+
+### D. Research and Model Evaluation
+
+<p align="center">
+  <img src="docs/assests/screenshots/research-models.png" alt="Research & Models Dashboard" width="860" />
+</p>
+
+**Research & Models Dashboard** — An overview of SatGuard's experimental setup, benchmark datasets (`SMAP` & `MSL`), evaluated channels (`78` total), and recorded research runs (`12`).
+
+<p align="center">
+  <img src="docs/assests/screenshots/model-comparison.png" alt="Model Performance Comparison" width="860" />
+</p>
+
+**Model Performance Comparison** — Compares detector performance using pointwise Micro F1, event-level recall, false-alarm burden, and detection delay, highlighting that different metrics represent different operational trade-offs rather than a single universal winner.
+
+---
+
+### E. Experiment Management
+
+<p align="center">
+  <img src="docs/assests/screenshots/experiment-runs.png" alt="Experiment Runs Library" width="860" />
+</p>
+
+**Experiment Runs Library** — Provides access to recorded experiments, model configurations, datasets, and evaluation metrics.
 
 ---
 
