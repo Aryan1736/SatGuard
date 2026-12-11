@@ -106,18 +106,18 @@ describe("Analyze Telemetry Guided Workflow (Phase 4)", () => {
     });
 
     // Path C: Existing Model Run
-    fireEvent.click(screen.getByRole("button", { name: /Existing Model Run/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Existing Experiment/i }));
     expect(screen.getByText(/Expected Input Features/i)).toBeInTheDocument();
 
     // Path B: Custom Upload
-    fireEvent.click(screen.getByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Upload Telemetry/i }));
     expect(
       screen.getByText(/Action needed before running analysis/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Upload a valid \.csv or \.npy telemetry file/i)
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Score Channel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "RUN ANOMALY DETECTION" })).toBeDisabled();
   });
 
   it("hides advanced options by default and forwards modified advanced parameters to POST /score", async () => {
@@ -185,7 +185,7 @@ describe("Analyze Telemetry Guided Workflow (Phase 4)", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Score Channel" })).not.toBeDisabled()
+      expect(screen.getByRole("button", { name: "RUN ANOMALY DETECTION" })).not.toBeDisabled()
     );
 
     // Advanced inputs hidden initially
@@ -198,7 +198,7 @@ describe("Analyze Telemetry Guided Workflow (Phase 4)", () => {
     fireEvent.change(mergeInput, { target: { value: "3" } });
     fireEvent.change(minIntervalInput, { target: { value: "2" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Score Channel" }));
+    fireEvent.click(screen.getByRole("button", { name: "RUN ANOMALY DETECTION" }));
 
     expect(
       await screen.findByText(/No anomalous intervals detected/i)
@@ -229,7 +229,7 @@ describe("Analyze Telemetry Guided Workflow (Phase 4)", () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: /Custom Upload/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Upload Telemetry/i }));
     const fileInput = screen.getByLabelText(/Upload Custom Telemetry/i);
 
     // Unsupported extension
@@ -307,7 +307,7 @@ describe("Analyze Telemetry Guided Workflow (Phase 4)", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    const scoreBtn = await screen.findByRole("button", { name: "Score Channel" });
+    const scoreBtn = await screen.findByRole("button", { name: "RUN ANOMALY DETECTION" });
     await waitFor(() => expect(scoreBtn).not.toBeDisabled());
 
     fireEvent.click(scoreBtn);

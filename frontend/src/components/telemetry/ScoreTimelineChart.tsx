@@ -38,11 +38,11 @@ interface ScoreTimelineChartProps {
 }
 
 const WIDTH = 920;
-const SCORE_HEIGHT = 230;
-const TELEMETRY_HEIGHT = 155;
-const PAD_LEFT = 64;
+const SCORE_HEIGHT = 250;
+const TELEMETRY_HEIGHT = 185;
+const PAD_LEFT = 68;
 const PAD_RIGHT = 18;
-const PAD_TOP = 18;
+const PAD_TOP = 20;
 const PAD_BOTTOM = 34;
 const MAX_POINTS = 1000;
 
@@ -325,16 +325,25 @@ export function ScoreTimelineChart({
       </div>
 
       {telemetryPlot ? (
-        <div>
+        <div className="chart-block">
           <div className="telemetry-plot-header">
-            <span className="kv-label">
-              Observed Telemetry —{" "}
-              {telemetryPlot.series.length === 1
-                ? telemetryPlot.series[0].label
-                : `${telemetryPlot.series.length} Features`}{" "}
-              ({n} timesteps)
-              {telemetryPlot.normalized ? " · Normalized (0–1)" : ""}
-            </span>
+            <div>
+              <h3 className="chart-section-title">
+                Spacecraft Telemetry{" "}
+                <span className="chart-section-meta mono">
+                  ·{" "}
+                  {telemetryPlot.series.length === 1
+                    ? telemetryPlot.series[0].label
+                    : `${telemetryPlot.series.length} Features`}{" "}
+                  ({n} timesteps)
+                  {telemetryPlot.normalized ? " · Normalized (0–1)" : ""}
+                </span>
+              </h3>
+              <p className="chart-section-desc">
+                Observed sensor values over time, with detected anomaly intervals
+                highlighted.
+              </p>
+            </div>
             {telemetryPlot.series.length > 1 ? (
               <div className="chart-legend" aria-label="Telemetry feature legend">
                 {telemetryPlot.series.map((s) => (
@@ -354,30 +363,56 @@ export function ScoreTimelineChart({
             viewBox={`0 0 ${WIDTH} ${TELEMETRY_HEIGHT}`}
             className="chart-svg"
             role="img"
-            aria-label={`Observed telemetry (${telemetryPlot.series.map((s) => s.label).join(", ")}) across ${n} timesteps`}
+            aria-label={`Spacecraft telemetry (${telemetryPlot.series.map((s) => s.label).join(", ")}) across ${n} timesteps`}
             onMouseMove={handleSvgMouseMove}
             onMouseLeave={() => setHoverIdx(null)}
           >
+            {[0, 0.5, 1].map((frac) => {
+              const y =
+                PAD_TOP +
+                (TELEMETRY_HEIGHT - PAD_TOP - PAD_BOTTOM) * frac;
+              return (
+                <line
+                  key={`tel-grid-${frac}`}
+                  x1={PAD_LEFT}
+                  y1={y}
+                  x2={PAD_LEFT + plotWidth}
+                  y2={y}
+                  stroke="rgba(255, 255, 255, 0.06)"
+                  strokeWidth="1"
+                />
+              );
+            })}
             {modelIntervals.map((interval, idx) => {
               const x1 = indexToX(interval.start_idx, n, plotWidth);
               const x2 = indexToX(interval.end_idx, n, plotWidth);
               const w = Math.max(2, x2 - x1);
               const isSelected = selectedIntervalIndex === idx;
               return (
-                <rect
-                  key={`tel-det-${idx}-${interval.start_idx}`}
-                  x={x1}
-                  y={PAD_TOP}
-                  width={w}
-                  height={TELEMETRY_HEIGHT - PAD_TOP - PAD_BOTTOM}
-                  fill={
-                    isSelected
-                      ? "rgba(242, 92, 56, 0.24)"
-                      : "rgba(242, 92, 56, 0.10)"
-                  }
-                  stroke={isSelected ? "#f25c38" : "none"}
-                  strokeWidth={isSelected ? "1" : "0"}
-                />
+                <g key={`tel-det-${idx}-${interval.start_idx}`}>
+                  <rect
+                    x={x1}
+                    y={PAD_TOP}
+                    width={w}
+                    height={TELEMETRY_HEIGHT - PAD_TOP - PAD_BOTTOM}
+                    fill={
+                      isSelected
+                        ? "rgba(242, 92, 56, 0.26)"
+                        : "rgba(242, 92, 56, 0.11)"
+                    }
+                    stroke={isSelected ? "#f25c38" : "none"}
+                    strokeWidth={isSelected ? "1.2" : "0"}
+                  />
+                  {isSelected ? (
+                    <rect
+                      x={x1}
+                      y={PAD_TOP - 4}
+                      width={w}
+                      height={4}
+                      fill="#f25c38"
+                    />
+                  ) : null}
+                </g>
               );
             })}
             <text
@@ -388,6 +423,21 @@ export function ScoreTimelineChart({
               fontFamily="monospace"
             >
               {formatAxisNumber(telemetryPlot.maxVal)}
+            </text>
+            <text
+              x={8}
+              y={
+                PAD_TOP +
+                (TELEMETRY_HEIGHT - PAD_TOP - PAD_BOTTOM) / 2 +
+                3
+              }
+              fill="#8a8a96"
+              fontSize="10"
+              fontFamily="monospace"
+            >
+              {formatAxisNumber(
+                (telemetryPlot.maxVal + telemetryPlot.minVal) / 2
+              )}
             </text>
             <text
               x={8}
@@ -403,7 +453,7 @@ export function ScoreTimelineChart({
                 key={s.index}
                 fill="none"
                 stroke={s.color}
-                strokeWidth="1.3"
+                strokeWidth="1.4"
                 points={s.points}
               />
             ))}
@@ -428,6 +478,15 @@ export function ScoreTimelineChart({
               {indexOffset}
             </text>
             <text
+              x={PAD_LEFT + plotWidth / 2 - 24}
+              y={TELEMETRY_HEIGHT - 8}
+              fill="#8a8a96"
+              fontSize="10"
+              fontFamily="monospace"
+            >
+              Timestep
+            </text>
+            <text
               x={PAD_LEFT + plotWidth - 40}
               y={TELEMETRY_HEIGHT - 8}
               fill="#8a8a96"
@@ -440,26 +499,32 @@ export function ScoreTimelineChart({
         </div>
       ) : null}
 
-      <div>
+      <div className="chart-block">
         <div className="telemetry-plot-header">
-          <span className="kv-label">Timestep Anomaly Score vs. Threshold</span>
+          <div>
+            <h3 className="chart-section-title">Anomaly Detection Score</h3>
+            <p className="chart-section-desc">
+              Model-generated anomaly scores compared against the detection
+              threshold and available reference intervals.
+            </p>
+          </div>
           <span className="chart-readout mono" aria-live="polite">
             {hoverDetails ? (
               <>
-                Sample <strong>{hoverDetails.sampleIdx}</strong> · Score{" "}
+                Timestep <strong>{hoverDetails.sampleIdx}</strong> · Score{" "}
                 <strong>{formatReadoutScore(hoverDetails.scoreVal)}</strong>{" "}
                 <span
                   className={
                     hoverDetails.exceeds ? "text-anomaly" : "text-muted"
                   }
                 >
-                  ({hoverDetails.exceeds ? "above thr" : "within thr"})
+                  ({hoverDetails.exceeds ? "above threshold" : "within threshold"})
                 </span>
                 {hoverDetails.matchedDet
                   ? ` · Interval #${hoverDetails.matchedDetIdx + 1} [${indexOffset + hoverDetails.matchedDet.start_idx}, ${indexOffset + hoverDetails.matchedDet.end_idx}]`
                   : ""}
                 {hoverDetails.matchedGt
-                  ? ` · GT [${indexOffset + hoverDetails.matchedGt.start_idx}, ${indexOffset + hoverDetails.matchedGt.end_idx}]`
+                  ? ` · Ref [${indexOffset + hoverDetails.matchedGt.start_idx}, ${indexOffset + hoverDetails.matchedGt.end_idx}]`
                   : ""}
               </>
             ) : onSelectInterval && modelIntervals.length > 0 ? (
@@ -477,6 +542,20 @@ export function ScoreTimelineChart({
           onMouseMove={handleSvgMouseMove}
           onMouseLeave={() => setHoverIdx(null)}
         >
+          {[0, 0.5, 1].map((frac) => {
+            const y = PAD_TOP + scorePlotHeight * frac;
+            return (
+              <line
+                key={`score-grid-${frac}`}
+                x1={PAD_LEFT}
+                y1={y}
+                x2={PAD_LEFT + plotWidth}
+                y2={y}
+                stroke="rgba(255, 255, 255, 0.06)"
+                strokeWidth="1"
+              />
+            );
+          })}
           {/* Model-detected interval bands */}
           {modelIntervals.map((interval, idx) => {
             const x1 = indexToX(interval.start_idx, n, plotWidth);

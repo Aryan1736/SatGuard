@@ -230,6 +230,7 @@ class StreamingTelemetrySession:
 
         self._provisional_intervals: tuple[AnomalyInterval, ...] = ()
         self._finalized_intervals: tuple[AnomalyInterval, ...] = ()
+        self._cached_all_intervals: tuple[AnomalyInterval, ...] = ()
 
     @property
     def state(self) -> ReplayState:
@@ -332,6 +333,7 @@ class StreamingTelemetrySession:
             timestamps=timestamps_seq,
             interval_config=self._interval_cfg,
         )
+        self._cached_all_intervals = all_intervals
 
         if force_finalize:
             self._finalized_intervals = all_intervals
@@ -437,7 +439,8 @@ class StreamingTelemetrySession:
                     if w_pred:
                         self._timestep_predictions[idx] = True
 
-        self._recompute_intervals(force_finalize=False)
+        if window_emitted and (w_pred or self._cached_all_intervals):
+            self._recompute_intervals(force_finalize=False)
 
         raw_ts_score = self._raw_timestep_scores[sample_idx]
         cur_ts_score = float(raw_ts_score) if np.isfinite(raw_ts_score) else 0.0

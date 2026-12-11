@@ -12,13 +12,13 @@ html {
 
 .ts-landing-root {
   position: relative;
+  z-index: 1;
   min-height: 100vh;
   background: radial-gradient(
-      ellipse 75% 45% at 62% 0%,
-      rgba(255, 255, 255, 0.03),
-      transparent 70%
-    ),
-    var(--sg-canvas);
+    ellipse 75% 45% at 62% 0%,
+    rgba(255, 255, 255, 0.03),
+    transparent 70%
+  );
   color: var(--sg-secondary);
   font-family: "Space Grotesk", var(--font-sans);
   overflow-x: clip;
@@ -51,6 +51,7 @@ html {
   top: 0;
   z-index: 40;
   width: 100%;
+  height: var(--header-height);
   background-color: rgba(5, 5, 6, 0.9);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -58,9 +59,9 @@ html {
 }
 
 .ts-header-inner {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 14px 32px;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--space-lg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -72,8 +73,10 @@ html {
   align-items: center;
   gap: 10px;
   color: var(--sg-secondary);
+  font-family: var(--font-display);
   font-size: 14.5px;
   font-weight: 600;
+  line-height: 1;
   letter-spacing: 0.14em;
   text-decoration: none;
   white-space: nowrap;
@@ -225,7 +228,7 @@ html {
 }
 
 .ts-hero-title {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   font-family: "Space Grotesk", var(--font-sans);
   font-size: clamp(2.25rem, 4.2vw, 3.55rem);
   font-weight: 500;
@@ -234,13 +237,30 @@ html {
   color: var(--sg-secondary);
 }
 
+.ts-hero-lead {
+  margin: 0 0 12px;
+  max-width: 48ch;
+  font-size: 17.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--sg-secondary);
+}
+
 .ts-hero-subtitle {
-  margin: 0 0 28px;
+  margin: 0 0 26px;
   max-width: 52ch;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 400;
   line-height: 1.6;
   color: var(--sg-text-secondary);
+}
+
+.ts-hero-context {
+  margin: 16px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--sg-text-muted);
 }
 
 /* Split-Arrow Rectangular CTAs */
@@ -369,7 +389,53 @@ html {
   color: var(--sg-text-secondary);
 }
 
-/* 01 · How It Works 4-Cell Grid */
+/* 01 · What Is SatGuard 3-Part Grid */
+.ts-problem-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--sg-border-subtle);
+  border-left: 1px solid var(--sg-border-subtle);
+}
+
+.ts-problem-cell {
+  padding: 24px 22px;
+  border-right: 1px solid var(--sg-border-subtle);
+  border-bottom: 1px solid var(--sg-border-subtle);
+  background-color: rgba(11, 11, 14, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ts-problem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ts-problem-head .ts-workflow-step {
+  margin-bottom: 0;
+}
+
+.ts-problem-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--sg-text-muted);
+  border: 1px solid var(--sg-border-default);
+  border-radius: 2px;
+  padding: 2px 7px;
+}
+
+.ts-problem-copy {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--sg-text-secondary);
+}
+
+/* 02 · How It Works 4-Cell Grid */
 .ts-workflow-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -382,6 +448,16 @@ html {
   border-right: 1px solid var(--sg-border-subtle);
   border-bottom: 1px solid var(--sg-border-subtle);
   background-color: rgba(11, 11, 14, 0.45);
+  display: flex;
+  flex-direction: column;
+}
+
+.ts-workflow-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
 .ts-workflow-step {
@@ -390,7 +466,14 @@ html {
   font-size: 11px;
   font-weight: 600;
   color: var(--sg-primary);
-  margin-bottom: 12px;
+}
+
+.ts-workflow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sg-secondary);
+  opacity: 0.9;
 }
 
 .ts-workflow-title {
@@ -408,18 +491,133 @@ html {
   color: var(--sg-text-secondary);
 }
 
-/* 02 · Models 2x2 Hairline Grid */
+/* Custom Technical Pipeline Disclosure */
+.ts-disclosure {
+  margin-top: 16px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: rgba(11, 11, 14, 0.78);
+  transition: border-color 140ms ease-out;
+}
+
+.ts-disclosure:hover {
+  border-color: var(--sg-border-default);
+}
+
+.ts-disclosure-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border: none;
+  background: transparent;
+  color: var(--sg-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease-out;
+}
+
+.ts-disclosure-trigger:hover {
+  background-color: rgba(24, 24, 31, 0.55);
+}
+
+.ts-disclosure-trigger:focus-visible,
+.ts-model-details-trigger:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: -2px;
+}
+
+.ts-disclosure-leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ts-disclosure-indicator {
+  width: 3px;
+  height: 16px;
+  background-color: var(--sg-primary);
+  flex-shrink: 0;
+}
+
+.ts-disclosure-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.ts-disclosure-title {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+}
+
+.ts-disclosure-subtitle {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--sg-text-muted);
+  letter-spacing: 0.03em;
+}
+
+.ts-disclosure-chevron {
+  flex-shrink: 0;
+  color: var(--sg-text-muted);
+  transition: transform 180ms ease-out, color 140ms ease-out;
+}
+
+.ts-disclosure-trigger:hover .ts-disclosure-chevron,
+.ts-model-details-trigger:hover .ts-disclosure-chevron {
+  color: var(--sg-secondary);
+}
+
+.ts-disclosure-chevron.is-open {
+  transform: rotate(180deg);
+  color: var(--sg-primary);
+}
+
+.ts-disclosure-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms ease-out;
+}
+
+.ts-disclosure-collapse.is-open {
+  grid-template-rows: 1fr;
+}
+
+.ts-disclosure-collapse-inner {
+  overflow: hidden;
+}
+
+.ts-disclosure-body {
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.ts-disclosure-body p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: var(--sg-text-secondary);
+}
+
+/* 03 · Models 2-Column Natural-Height Grid */
 .ts-models-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--sg-border-subtle);
-  border-left: 1px solid var(--sg-border-subtle);
+  align-items: start;
+  gap: 16px;
 }
 
 .ts-model-cell {
-  padding: 26px 24px;
-  border-right: 1px solid var(--sg-border-subtle);
-  border-bottom: 1px solid var(--sg-border-subtle);
+  padding: 24px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
   background-color: var(--sg-surface);
   display: flex;
   flex-direction: column;
@@ -470,10 +668,58 @@ html {
   color: var(--sg-text-secondary);
 }
 
-.ts-model-evidence {
-  margin: 6px 0 0;
+.ts-model-details {
+  margin-top: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--sg-border-subtle);
+}
+
+.ts-model-details-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--sg-text-muted);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 140ms ease-out;
+}
+
+.ts-model-details-trigger:hover {
+  color: var(--sg-secondary);
+}
+
+.ts-model-details-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ts-model-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ts-model-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--sg-text-secondary);
+  background-color: var(--sg-surface-elevated);
+  border: 1px solid var(--sg-border-default);
+  border-radius: 2px;
+  padding: 2px 8px;
+}
+
+.ts-model-evidence {
+  margin: 2px 0 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -524,6 +770,69 @@ html {
 
 .ts-editorial-copy:last-child {
   margin-bottom: 0;
+}
+
+.ts-research-points {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ts-research-points li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 14px;
+  line-height: 1.58;
+  color: var(--sg-text-secondary);
+}
+
+.ts-research-points li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  background-color: var(--sg-primary);
+}
+
+.ts-research-points strong {
+  color: var(--sg-secondary);
+  font-weight: 500;
+}
+
+.ts-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--sg-border-subtle);
+  border-left: 1px solid var(--sg-border-subtle);
+  margin-bottom: 20px;
+}
+
+.ts-metric-cell {
+  padding: 12px 14px;
+  border-right: 1px solid var(--sg-border-subtle);
+  border-bottom: 1px solid var(--sg-border-subtle);
+  background-color: rgba(11, 11, 14, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ts-metric-name {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sg-secondary);
+}
+
+.ts-metric-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--sg-text-muted);
 }
 
 .ts-epistemology {
@@ -588,41 +897,6 @@ html {
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--sg-text-muted);
-}
-
-/* Bottom Bordered Architectural Strip */
-.ts-strip-band {
-  border-top: 1px solid var(--sg-border-subtle);
-  border-bottom: 1px solid var(--sg-border-subtle);
-}
-
-.ts-strip-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-.ts-strip-cell {
-  padding: 18px 16px;
-  border-right: 1px solid var(--sg-border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.ts-strip-cell:first-child {
-  border-left: 1px solid var(--sg-border-subtle);
-}
-
-.ts-strip-code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--sg-primary);
-}
-
-.ts-strip-label {
-  font-size: 13px;
-  color: var(--sg-secondary);
 }
 
 /* Footer */
@@ -736,6 +1010,10 @@ html {
     height: 380px;
   }
 
+  .ts-problem-grid {
+    grid-template-columns: 1fr;
+  }
+
   .ts-workflow-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -784,16 +1062,16 @@ html {
   }
 }
 
+@media (max-width: 1023px) {
+  .ts-header-inner {
+    padding: 0 var(--space-md);
+  }
+}
+
 @media (max-width: 639px) {
   .ts-header-inner {
-    padding: 12px 16px;
+    padding: 0 var(--space-md);
     gap: 10px;
-  }
-
-  .ts-brand {
-    font-size: 13px;
-    letter-spacing: 0.1em;
-    gap: 8px;
   }
 
   .ts-nav-tile--compact,
@@ -823,15 +1101,20 @@ html {
     grid-template-columns: 1fr;
   }
 
-  .ts-strip-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .ts-metrics-grid {
+    grid-template-columns: 1fr;
   }
 }
 
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   .ts-nav-tile,
-  .ts-split-btn {
+  .ts-split-btn,
+  .ts-disclosure,
+  .ts-disclosure-trigger,
+  .ts-disclosure-chevron,
+  .ts-disclosure-collapse,
+  .ts-model-details-trigger {
     transition: none;
   }
 

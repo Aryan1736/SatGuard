@@ -24,7 +24,7 @@ describe("Unified AppShell & Navigation", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders unified workspace shell on /overview with primary and secondary navigation and no starfield canvas", async () => {
+  it("renders unified workspace shell on /overview with primary and secondary navigation and shared starfield canvas", async () => {
     mockHealthOk();
 
     const { container } = render(
@@ -35,7 +35,7 @@ describe("Unified AppShell & Navigation", () => {
 
     expect(
       container.querySelector("canvas.ts-starfield-canvas")
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
 
     const primaryNav = screen.getByRole("navigation", {
       name: /primary navigation/i,
@@ -63,8 +63,8 @@ describe("Unified AppShell & Navigation", () => {
       within(secondaryNav).getByRole("link", { name: /demo mode/i })
     ).toHaveAttribute("href", "/demo");
     expect(
-      within(secondaryNav).getByRole("link", { name: /how satguard works/i })
-    ).toHaveAttribute("href", "/#telemetry-primer");
+      within(secondaryNav).queryByRole("link", { name: /how satguard works/i })
+    ).not.toBeInTheDocument();
 
     const menuBtn = screen.getByLabelText(/open navigation menu/i);
     expect(menuBtn).toHaveAttribute("aria-expanded", "false");
@@ -96,5 +96,57 @@ describe("Unified AppShell & Navigation", () => {
       name: /return to home/i,
     });
     expect(homeRecovery).toHaveAttribute("href", "/");
+  });
+
+  it("omits developer-facing API status in the workspace header and Active Backend Endpoints on /overview", async () => {
+    mockHealthOk();
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/overview"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const header = container.querySelector("header.app-header") as HTMLElement;
+    expect(header).toBeInTheDocument();
+    expect(within(header).queryByText(/API:/i)).not.toBeInTheDocument();
+    expect(
+      within(header).queryByRole("button", { name: /refresh api status/i })
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("heading", { name: /active backend endpoints/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("scrolls to top on pathname navigation without resetting on query-only updates", async () => {
+    mockHealthOk();
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("link", { name: /try interactive demo/i }));
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+    expect(scrollToSpy).toHaveBeenLastCalledWith({
+      top: 0,
+      left: 0,
+      behavior: "instant",
+    });
+
+    const primaryNav = screen.getByRole("navigation", {
+      name: /primary navigation/i,
+    });
+    fireEvent.click(
+      within(primaryNav).getByRole("link", { name: /mission overview/i })
+    );
+    expect(scrollToSpy).toHaveBeenCalledTimes(2);
   });
 });

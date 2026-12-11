@@ -7,7 +7,7 @@ import {
   formatResearchInt,
   formatResearchMetric,
 } from "../../utils/researchCatalog";
-import { Button, Panel, StateNotice } from "../ui";
+import { Button, StateNotice } from "../ui";
 
 interface ThresholdSensitivitySectionProps {
   sensitivity: ThresholdSensitivitySectionSchema | null;
@@ -33,12 +33,12 @@ function SensitivityTradeoffSvg({
     return null;
   }
 
-  const leftPad = 50;
-  const rightPad = 44;
-  const topPad = 24;
+  const leftPad = 56;
+  const rightPad = 28;
+  const topPad = 20;
   const bottomPad = 48;
-  const plotW = 376;
-  const plotH = 160;
+  const plotW = 436;
+  const plotH = 162;
   const svgW = leftPad + plotW + rightPad;
   const svgH = topPad + plotH + bottomPad;
 
@@ -61,21 +61,58 @@ function SensitivityTradeoffSvg({
     .join(" ");
 
   return (
-    <div className="research-chart-card" style={{ marginTop: "var(--space-4)" }}>
-      <h3 className="research-chart-title">
-        Threshold Sensitivity Curve — {runName} (SMAP 52 Channels)
-      </h3>
-      <p className="research-chart-caption">
-        Validation-selected threshold rule vs. held-out test Micro F1 (grey) and
-        Event Recall (vermilion). No retraining was performed; thresholds were
-        computed on validation scores only.
-      </p>
+    <div className="research-chart-card">
+      <div className="research-chart-head">
+        <div>
+          <h3 className="research-chart-title">
+            Threshold Sensitivity Curve — {runName} (SMAP 52 Channels)
+          </h3>
+          <p className="research-chart-caption">
+            Validation-selected threshold rule vs. held-out test Micro F1 and
+            Event Recall without retraining.
+          </p>
+        </div>
+        <div className="research-chart-legend" aria-label="Chart legend">
+          <span className="research-legend-item">
+            <span
+              className="research-legend-swatch"
+              style={{ backgroundColor: "#94A3B8" }}
+            />
+            Micro F1
+          </span>
+          <span className="research-legend-item">
+            <span
+              className="research-legend-swatch"
+              style={{ backgroundColor: "#F25C38" }}
+            />
+            Event Recall
+          </span>
+        </div>
+      </div>
+
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
         className="research-svg"
         role="img"
         aria-label={`Threshold sensitivity chart for ${runName}`}
       >
+        <line
+          x1={leftPad}
+          y1={topPad}
+          x2={leftPad}
+          y2={topPad + plotH}
+          stroke="#3A3A46"
+          strokeWidth="1"
+        />
+        <line
+          x1={leftPad}
+          y1={topPad + plotH}
+          x2={leftPad + plotW}
+          y2={topPad + plotH}
+          stroke="#3A3A46"
+          strokeWidth="1"
+        />
+
         {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
           const y = topPad + plotH - tick * plotH;
           return (
@@ -89,7 +126,7 @@ function SensitivityTradeoffSvg({
                 strokeWidth="1"
               />
               <text
-                x={leftPad - 6}
+                x={leftPad - 8}
                 y={y + 3}
                 textAnchor="end"
                 fill="#8A8A96"
@@ -102,9 +139,21 @@ function SensitivityTradeoffSvg({
           );
         })}
 
+        <text
+          x={14}
+          y={topPad + plotH / 2}
+          textAnchor="middle"
+          fill="#8A8A96"
+          fontSize="10"
+          fontFamily="var(--font-mono)"
+          transform={`rotate(-90 14 ${topPad + plotH / 2})`}
+        >
+          Score (0–1)
+        </text>
+
         <polyline
           fill="none"
-          stroke="#A1A1AA"
+          stroke="#94A3B8"
           strokeWidth="2"
           points={f1Points}
         />
@@ -121,14 +170,17 @@ function SensitivityTradeoffSvg({
           const yEr = topPad + plotH - (entry.micro_event_recall ?? 0) * plotH;
           return (
             <g key={entry.threshold_label}>
-              <circle cx={x} cy={yF1} r={3.5} fill="#A1A1AA" />
-              <circle cx={x} cy={yEr} r={3.5} fill="#F25C38" />
+              <title>
+                {`${entry.threshold_label} — Micro F1: ${formatResearchMetric(entry.micro_f1)}, Event Recall: ${formatResearchMetric(entry.micro_event_recall)}, FA/1k: ${formatResearchMetric(entry.micro_fa_events_per_1k_steps)}`}
+              </title>
+              <circle cx={x} cy={yF1} r={4} fill="#94A3B8" />
+              <circle cx={x} cy={yEr} r={4} fill="#F25C38" />
               <text
                 x={x}
                 y={topPad + plotH + 16}
                 textAnchor="middle"
                 fill="#8A8A96"
-                fontSize="9"
+                fontSize="9.5"
                 fontFamily="var(--font-mono)"
               >
                 {entry.threshold_label}
@@ -136,6 +188,17 @@ function SensitivityTradeoffSvg({
             </g>
           );
         })}
+
+        <text
+          x={leftPad + plotW / 2}
+          y={svgH - 4}
+          textAnchor="middle"
+          fill="#8A8A96"
+          fontSize="10"
+          fontFamily="var(--font-mono)"
+        >
+          Validation Threshold Rule
+        </text>
       </svg>
     </div>
   );
@@ -161,12 +224,66 @@ export function ThresholdSensitivitySection({
     return sensitivity.entries.filter((e) => e.run_name === activeRun);
   }, [sensitivity, activeRun]);
 
+  const summary = useMemo(() => {
+    const withF1 = activeEntries.filter(
+      (e): e is ThresholdSensitivityEntrySchema & { micro_f1: number } =>
+        typeof e.micro_f1 === "number"
+    );
+    const withEr = activeEntries.filter(
+      (
+        e
+      ): e is ThresholdSensitivityEntrySchema & { micro_event_recall: number } =>
+        typeof e.micro_event_recall === "number"
+    );
+    const withFa = activeEntries.filter(
+      (
+        e
+      ): e is ThresholdSensitivityEntrySchema & {
+        micro_fa_events_per_1k_steps: number;
+      } => typeof e.micro_fa_events_per_1k_steps === "number"
+    );
+
+    const bestF1 =
+      withF1.length > 0
+        ? withF1.reduce((a, b) => (b.micro_f1 > a.micro_f1 ? b : a))
+        : null;
+    const bestEr =
+      withEr.length > 0
+        ? withEr.reduce((a, b) =>
+            b.micro_event_recall > a.micro_event_recall ? b : a
+          )
+        : null;
+    const lowestFa =
+      withFa.length > 0
+        ? withFa.reduce((a, b) =>
+            b.micro_fa_events_per_1k_steps < a.micro_fa_events_per_1k_steps
+              ? b
+              : a
+          )
+        : null;
+
+    return { bestF1, bestEr, lowestFa };
+  }, [activeEntries]);
+
   return (
-    <Panel
-      title="Threshold Sensitivity"
-      subtitle="Validation-selected threshold sweep (quantile vs. mean_std) evaluated on held-out SMAP test telemetry without retraining."
-      ariaLabelledBy="threshold-sensitivity-heading"
+    <section
+      className="research-section"
+      aria-labelledby="threshold-sensitivity-heading"
     >
+      <div className="research-section-header">
+        <h2
+          id="threshold-sensitivity-heading"
+          className="research-section-title"
+        >
+          Threshold Sensitivity
+        </h2>
+        <p className="research-section-subtitle">
+          How changing the validation-selected threshold rule (quantile vs.
+          mean + k·std) shifts precision, recall, and false alarms on held-out
+          SMAP telemetry without retraining the model.
+        </p>
+      </div>
+
       {errorMessage ? (
         <StateNotice
           tone="error"
@@ -177,7 +294,7 @@ export function ThresholdSensitivitySection({
         <StateNotice
           tone="neutral"
           title="Loading Threshold Sensitivity"
-          message="Reading sensitivity_aggregate.csv..."
+          message="Reading threshold sensitivity sweep results..."
         />
       ) : !sensitivity || !sensitivity.available ? (
         <StateNotice
@@ -189,81 +306,145 @@ export function ThresholdSensitivitySection({
           }
         />
       ) : (
-        <>
-          <div className="research-tab-row" role="tablist" aria-label="Sensitivity run">
-            {runNames.map((name) => (
-              <Button
-                key={name}
-                size="sm"
-                variant={name === activeRun ? "primary" : "default"}
-                role="tab"
-                aria-selected={name === activeRun}
-                onClick={() => setSelectedRun(name)}
-              >
-                {name}
-              </Button>
-            ))}
+        <div className="research-eval-stack">
+          <div className="research-eval-toolbar">
+            <div
+              className="research-tab-row"
+              role="tablist"
+              aria-label="Sensitivity run"
+            >
+              {runNames.map((name) => (
+                <Button
+                  key={name}
+                  size="sm"
+                  variant={name === activeRun ? "primary" : "default"}
+                  role="tab"
+                  aria-selected={name === activeRun}
+                  onClick={() => setSelectedRun(name)}
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+            <span className="research-eval-count mono">
+              {activeEntries.length} threshold rules
+            </span>
           </div>
 
-          <div className="research-table-wrap">
-            <table className="research-table">
-              <thead>
-                <tr>
-                  <th>Threshold Rule</th>
-                  <th>Method</th>
-                  <th className="num">Micro P</th>
-                  <th className="num">Micro R</th>
-                  <th className="num">Micro F1</th>
-                  <th className="num">FAR</th>
-                  <th className="num">Event Recall</th>
-                  <th className="num">FA Ev / 1k</th>
-                  <th className="num">Mean Delay</th>
-                  <th className="num">Zero-Det</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeEntries.map((entry) => (
-                  <tr key={`${entry.run_name}-${entry.threshold_label}`}>
-                    <td className="mono">{entry.threshold_label}</td>
-                    <td className="mono">{entry.threshold_method}</td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.micro_precision)}
-                    </td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.micro_recall)}
-                    </td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.micro_f1)}
-                    </td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.micro_far)}
-                    </td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.micro_event_recall)} (
-                      {formatResearchInt(entry.detected_events)}/
-                      {formatResearchInt(entry.total_events)})
-                    </td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.micro_fa_events_per_1k_steps)}
-                    </td>
-                    <td className="num mono">
-                      {formatResearchMetric(entry.mean_detection_delay, 1)}
-                    </td>
-                    <td className="num mono">
-                      {entry.zero_detection_channel_count !== null &&
-                      entry.zero_detection_channel_count !== undefined
-                        ? `${entry.zero_detection_channel_count}/${entry.n_channels}`
-                        : "Unavailable"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="research-metric-trio">
+            <div className="research-metric-card">
+              <span className="research-kpi-label">Peak Micro F1</span>
+              <span className="research-kpi-value mono">
+                {summary.bestF1
+                  ? formatResearchMetric(summary.bestF1.micro_f1)
+                  : "Unavailable"}
+              </span>
+              <span className="research-kpi-meta mono">
+                {summary.bestF1 ? summary.bestF1.threshold_label : "—"}
+              </span>
+            </div>
+
+            <div className="research-metric-card">
+              <span className="research-kpi-label">Peak Event Recall</span>
+              <span className="research-kpi-value mono">
+                {summary.bestEr
+                  ? formatResearchMetric(summary.bestEr.micro_event_recall)
+                  : "Unavailable"}
+              </span>
+              <span className="research-kpi-meta mono">
+                {summary.bestEr ? summary.bestEr.threshold_label : "—"}
+              </span>
+            </div>
+
+            <div className="research-metric-card">
+              <span className="research-kpi-label">Lowest FA / 1k Steps</span>
+              <span className="research-kpi-value mono">
+                {summary.lowestFa
+                  ? formatResearchMetric(
+                      summary.lowestFa.micro_fa_events_per_1k_steps
+                    )
+                  : "Unavailable"}
+              </span>
+              <span className="research-kpi-meta mono">
+                {summary.lowestFa ? summary.lowestFa.threshold_label : "—"}
+              </span>
+            </div>
           </div>
 
-          <SensitivityTradeoffSvg entries={activeEntries} runName={activeRun} />
-        </>
+          <SensitivityTradeoffSvg
+            entries={activeEntries}
+            runName={activeRun}
+          />
+
+          <details className="research-disclosure">
+            <summary className="research-disclosure-summary">
+              <span>Detailed Threshold Results ({activeRun})</span>
+              <span className="research-disclosure-meta mono">
+                {activeEntries.length} rules
+              </span>
+            </summary>
+            <div className="research-disclosure-body research-disclosure-body--flush">
+              <div className="research-table-wrap">
+                <table className="research-table">
+                  <thead>
+                    <tr>
+                      <th>Threshold Rule</th>
+                      <th>Method</th>
+                      <th className="num">Micro P</th>
+                      <th className="num">Micro R</th>
+                      <th className="num">Micro F1</th>
+                      <th className="num">FAR</th>
+                      <th className="num">Event Recall</th>
+                      <th className="num">FA Ev / 1k</th>
+                      <th className="num">Mean Delay</th>
+                      <th className="num">Zero-Det</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeEntries.map((entry) => (
+                      <tr key={`${entry.run_name}-${entry.threshold_label}`}>
+                        <td className="mono">{entry.threshold_label}</td>
+                        <td className="mono">{entry.threshold_method}</td>
+                        <td className="num mono">
+                          {formatResearchMetric(entry.micro_precision)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(entry.micro_recall)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(entry.micro_f1)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(entry.micro_far)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(entry.micro_event_recall)} (
+                          {formatResearchInt(entry.detected_events)}/
+                          {formatResearchInt(entry.total_events)})
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(
+                            entry.micro_fa_events_per_1k_steps
+                          )}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(entry.mean_detection_delay, 1)}
+                        </td>
+                        <td className="num mono">
+                          {entry.zero_detection_channel_count !== null &&
+                          entry.zero_detection_channel_count !== undefined
+                            ? `${entry.zero_detection_channel_count}/${entry.n_channels}`
+                            : "Unavailable"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        </div>
       )}
-    </Panel>
+    </section>
   );
 }

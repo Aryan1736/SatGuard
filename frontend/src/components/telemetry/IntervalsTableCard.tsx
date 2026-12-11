@@ -155,90 +155,90 @@ export function IntervalsTableCard({
           <code className="mono">{score.threshold.toFixed(4)}</code>.
         </p>
       ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Range</th>
-                <th>Duration</th>
-                <th>Peak Score</th>
-                <th>Mean Score</th>
-                {showGroundTruthColumns ? (
-                  <>
-                    <th>GT Overlap (Ref)</th>
-                    <th>Detection Delay</th>
-                  </>
-                ) : null}
-                <th>Top Contributing Channels</th>
-                {onInvestigateInterval ? <th>Action</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {score.intervals.map((iv, idx) => {
-                const isSelected = selectedIntervalIndex === idx;
-                const gtSummary =
-                  showGroundTruthColumns && groundTruthAvailable
-                    ? computeIntervalGroundTruthSummary(iv, groundTruthIntervals)
-                    : null;
+        <div className="interval-cards-list" role="list">
+          {score.intervals.map((iv, idx) => {
+            const isSelected = selectedIntervalIndex === idx;
+            const gtSummary =
+              showGroundTruthColumns && groundTruthAvailable
+                ? computeIntervalGroundTruthSummary(iv, groundTruthIntervals)
+                : null;
 
-                return (
-                  <tr
-                    key={`${iv.start_idx}-${iv.end_idx}-${idx}`}
-                    className={isSelected ? "table-row--selected" : undefined}
-                  >
-                    <td className="mono">
+            return (
+              <article
+                key={`${iv.start_idx}-${iv.end_idx}-${idx}`}
+                role="listitem"
+                className={`interval-card${isSelected ? " interval-card--selected" : ""}`}
+              >
+                <div className="interval-card-head">
+                  <div className="interval-card-title-group">
+                    <span className="interval-card-index mono">
+                      Interval #{idx + 1}
+                    </span>
+                    <span className="interval-card-range mono">
                       [{iv.start_idx}, {iv.end_idx}]
-                    </td>
-                    <td className="mono">{iv.duration_steps} steps</td>
-                    <td className="mono">{formatScore(iv.max_score)}</td>
-                    <td className="mono">{formatScore(iv.mean_score)}</td>
-                    {showGroundTruthColumns ? (
-                      <>
-                        <td className="mono">
-                          {!groundTruthAvailable ? (
-                            <span className="muted-note">Unavailable</span>
-                          ) : gtSummary?.overlaps ? (
-                            <span className="badge badge--gt mono">
-                              Overlap ({gtSummary.totalOverlapSteps} steps)
-                            </span>
-                          ) : (
-                            <span className="badge mono">No GT Overlap</span>
-                          )}
-                        </td>
-                        <td className="mono">
-                          {!groundTruthAvailable ||
-                          gtSummary?.minDetectionDelaySteps === null ||
-                          gtSummary?.minDetectionDelaySteps === undefined
-                            ? "—"
-                            : `+${gtSummary.minDetectionDelaySteps} steps`}
-                        </td>
-                      </>
-                    ) : null}
-                    <td className="mono">
+                    </span>
+                    <span className="interval-card-duration mono">
+                      {iv.duration_steps} steps
+                    </span>
+                  </div>
+
+                  {onInvestigateInterval ? (
+                    <button
+                      type="button"
+                      className={`btn btn--sm${isSelected ? " btn--active" : ""}`}
+                      aria-pressed={isSelected}
+                      disabled={isSelected && isInvestigating}
+                      onClick={() => onInvestigateInterval(idx)}
+                    >
+                      {isSelected
+                        ? isInvestigating
+                          ? "Investigating..."
+                          : "Inspecting"
+                        : "Investigate"}
+                    </button>
+                  ) : null}
+                </div>
+
+                <dl className="interval-card-metrics">
+                  <div>
+                    <dt>Peak Score</dt>
+                    <dd className="mono">{formatScore(iv.max_score)}</dd>
+                  </div>
+                  <div>
+                    <dt>Mean Score</dt>
+                    <dd className="mono">{formatScore(iv.mean_score)}</dd>
+                  </div>
+                  {showGroundTruthColumns ? (
+                    <div>
+                      <dt>Reference Overlap</dt>
+                      <dd className="mono">
+                        {!groundTruthAvailable ? (
+                          <span className="muted-note">Unavailable</span>
+                        ) : gtSummary?.overlaps ? (
+                          <span className="badge badge--gt mono">
+                            Overlap ({gtSummary.totalOverlapSteps} steps
+                            {gtSummary.minDetectionDelaySteps !== null &&
+                            gtSummary.minDetectionDelaySteps !== undefined
+                              ? `, +${gtSummary.minDetectionDelaySteps}d`
+                              : ""}
+                            )
+                          </span>
+                        ) : (
+                          <span className="badge mono">No Ref Overlap</span>
+                        )}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>Top Contributing Channels</dt>
+                    <dd className="mono">
                       {formatTopFeatures(iv.channel_scores, featureNames)}
-                    </td>
-                    {onInvestigateInterval ? (
-                      <td>
-                        <button
-                          type="button"
-                          className={`btn btn--sm${isSelected ? " btn--active" : ""}`}
-                          aria-pressed={isSelected}
-                          disabled={isSelected && isInvestigating}
-                          onClick={() => onInvestigateInterval(idx)}
-                        >
-                          {isSelected
-                            ? isInvestigating
-                              ? "Investigating..."
-                              : "Inspecting"
-                            : "Investigate"}
-                        </button>
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

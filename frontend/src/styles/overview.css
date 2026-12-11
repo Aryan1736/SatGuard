@@ -2,12 +2,13 @@
 
 .ts-overview-main {
   padding: 0;
+  gap: 20px;
 }
 
 .ov-page-header {
-  padding-bottom: 24px;
+  padding-bottom: 20px;
   border-bottom: 1px solid var(--sg-border-subtle);
-  margin-bottom: 28px;
+  margin-bottom: 0;
 }
 
 .ov-page-header-row {
@@ -54,7 +55,300 @@
   gap: 10px;
 }
 
-/* 4-Column Hairline KPI Strip */
+/* Primary Action Cards */
+.ov-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ov-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 22px;
+  background-color: rgba(11, 11, 14, 0.88);
+  border: 1px solid var(--sg-border-default);
+  border-radius: 2px;
+  text-decoration: none;
+  color: var(--sg-secondary);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ov-action-card:hover {
+  border-color: var(--sg-border-strong);
+  background-color: rgba(18, 18, 23, 0.94);
+  text-decoration: none;
+}
+
+.ov-action-card:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
+}
+
+.ov-action-card--primary {
+  border-color: var(--accent-primary-border);
+  border-left: 3px solid var(--sg-primary);
+  background-color: rgba(18, 14, 14, 0.88);
+}
+
+.ov-action-card--primary:hover {
+  border-color: var(--sg-primary);
+  background-color: rgba(26, 17, 15, 0.94);
+}
+
+.ov-action-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ov-action-kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--sg-text-muted);
+}
+
+.ov-action-card--primary .ov-action-kicker {
+  color: var(--sg-primary);
+}
+
+.ov-action-icon {
+  color: var(--sg-text-muted);
+  flex-shrink: 0;
+  transition: color var(--transition-fast);
+}
+
+.ov-action-card--primary .ov-action-icon,
+.ov-action-card:hover .ov-action-icon {
+  color: var(--sg-primary);
+}
+
+.ov-action-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--sg-secondary);
+}
+
+.ov-action-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--sg-text-secondary);
+}
+
+.ov-action-link {
+  margin-top: auto;
+  padding-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov-action-card--primary .ov-action-link {
+  color: var(--sg-primary);
+}
+
+/* 3-Column Research Statistics Strip */
+.ov-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--sg-border-subtle);
+  border-left: 1px solid var(--sg-border-subtle);
+}
+
+.ov-stat-cell {
+  background-color: rgba(11, 11, 14, 0.86);
+  border-right: 1px solid var(--sg-border-subtle);
+  border-bottom: 1px solid var(--sg-border-subtle);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* Recent Experiment Activity */
+.ov-section-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sg-primary);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.ov-section-link:hover {
+  color: var(--accent-primary-hover);
+  text-decoration: underline;
+}
+
+.ov-state-notice {
+  padding: 18px 0 4px;
+  font-size: 14px;
+  color: var(--sg-text-secondary);
+}
+
+.ov-state-notice p {
+  margin: 0 0 8px;
+}
+
+.ov-inline-link {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--sg-primary);
+}
+
+.ov-runs-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.ov-run-item {
+  border-bottom: 1px solid var(--sg-border-subtle);
+}
+
+.ov-run-item:last-child {
+  border-bottom: none;
+}
+
+.ov-run-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-left: 2px solid transparent;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.ov-run-row:hover {
+  background-color: rgba(24, 24, 31, 0.72);
+  border-left-color: var(--sg-primary);
+  text-decoration: none;
+}
+
+.ov-run-row:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: -2px;
+}
+
+.ov-run-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ov-run-id {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ov-run-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ov-run-tag {
+  font-size: 11px;
+  color: var(--sg-text-secondary);
+  background-color: var(--sg-surface-elevated);
+  border: 1px solid var(--sg-border-default);
+  border-radius: 2px;
+  padding: 2px 8px;
+}
+
+.ov-run-aside {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.ov-run-meta {
+  font-size: 12.5px;
+  color: var(--sg-text-muted);
+  white-space: nowrap;
+}
+
+.ov-run-inspect {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  border-radius: 2px;
+  padding: 5px 11px;
+  white-space: nowrap;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ov-run-row:hover .ov-run-inspect {
+  border-color: var(--sg-primary);
+  color: var(--sg-primary);
+  background-color: var(--sg-surface-hover);
+}
+
+/* Research Environment */
+.ov-env-content {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.ov-env-copy {
+  margin: 8px 0 0;
+  max-width: 68ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--sg-text-secondary);
+}
+
+/* Research Prototype Disclaimer */
+.ov-disclaimer {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: rgba(11, 11, 14, 0.72);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sg-text-muted);
+}
+
+.ov-disclaimer strong {
+  color: var(--sg-text-secondary);
+  font-weight: 500;
+}
+
+/* 4-Column Hairline KPI Strip (legacy/shared) */
 .ov-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -260,6 +554,10 @@
 
 /* Responsive Breakpoints */
 @media (max-width: 1023px) {
+  .ov-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .ov-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -278,8 +576,32 @@
     padding: 0;
   }
 
+  .ov-actions-grid,
+  .ov-stats-grid,
   .ov-summary-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ov-action-card {
+    padding: 18px 16px;
+  }
+
+  .ov-run-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 10px;
+  }
+
+  .ov-run-aside {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ov-run-meta {
+    white-space: normal;
   }
 
   .ts-overview-main .card {

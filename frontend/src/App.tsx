@@ -1,5 +1,7 @@
 import { Route, Routes } from "react-router-dom";
+import { StarfieldCanvas } from "./components/landing/StarfieldCanvas";
 import { AppShell } from "./components/layout/AppShell";
+import { ScrollToTop } from "./components/layout/ScrollToTop";
 import { useHealthStatus } from "./hooks/useHealthStatus";
 import { DemoPage } from "./pages/DemoPage";
 import { LandingPage } from "./pages/LandingPage";
@@ -13,7 +15,10 @@ export function App() {
   const health = useHealthStatus();
 
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <StarfieldCanvas />
+      <Routes>
       <Route
         path="/"
         element={
@@ -70,7 +75,8 @@ export function App() {
           </AppShell>
         }
       />
-    </Routes>
+      </Routes>
+    </>
   );
 }
 

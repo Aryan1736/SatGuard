@@ -21,6 +21,17 @@ interface ResearchPageProps {
   health: AppShellHealth;
 }
 
+const RESEARCH_SECTIONS = [
+  { id: "research-overview", label: "Overview" },
+  { id: "model-catalog", label: "Models" },
+  { id: "dataset-catalog", label: "Datasets" },
+  { id: "evaluation-comparison", label: "Performance" },
+  { id: "per-channel", label: "Per-Channel" },
+  { id: "threshold-sensitivity", label: "Threshold" },
+  { id: "ablation-studies", label: "Ablations" },
+  { id: "research-mode", label: "Methodology" },
+] as const;
+
 export function ResearchPage({ health }: ResearchPageProps) {
   const {
     availableRuns,
@@ -44,6 +55,55 @@ export function ResearchPage({ health }: ResearchPageProps) {
   const [artifactsLoading, setArtifactsLoading] = useState<boolean>(false);
   const [artifactsError, setArtifactsError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [activeSection, setActiveSection] = useState<string>("research-overview");
+
+  useEffect(() => {
+    const updateActiveFromScroll = () => {
+      const offset = 156;
+      let current: string = RESEARCH_SECTIONS[0].id;
+      for (const sec of RESEARCH_SECTIONS) {
+        const el = document.getElementById(sec.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= offset) {
+          current = sec.id;
+        }
+      }
+      setActiveSection(current);
+    };
+
+    window.addEventListener("scroll", updateActiveFromScroll, { passive: true });
+    updateActiveFromScroll();
+
+    if (typeof IntersectionObserver === "undefined") {
+      return () => {
+        window.removeEventListener("scroll", updateActiveFromScroll);
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort(
+            (a, b) => a.boundingClientRect.top - b.boundingClientRect.top
+          );
+        if (visible.length > 0 && visible[0].target.id) {
+          setActiveSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-140px 0px -55% 0px", threshold: [0, 0.2] }
+    );
+
+    for (const sec of RESEARCH_SECTIONS) {
+      const el = document.getElementById(sec.id);
+      if (el) observer.observe(el);
+    }
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", updateActiveFromScroll);
+    };
+  }, []);
 
   const effectiveArtifactsLoading =
     health.status === "loading" || artifactsLoading;
@@ -97,9 +157,8 @@ export function ResearchPage({ health }: ResearchPageProps) {
   return (
     <div className="research-page">
       <PageHeader
-        kicker="RESEARCH · MODELS & BENCHMARK EVIDENCE"
         title="Research & Models"
-        description="Explore implemented anomaly detectors, NASA SMAP/MSL dataset provenance, held-out benchmark evaluations, threshold sensitivity, and multichannel ablations."
+        description="Explore how different machine-learning approaches identify anomalies in spacecraft telemetry using NASA benchmark datasets."
         actions={
           <div className="ov-quick-actions">
             <Button
@@ -107,8 +166,11 @@ export function ResearchPage({ health }: ResearchPageProps) {
               onClick={reloadAll}
               disabled={effectiveArtifactsLoading}
             >
-              Refresh Evidence
+              Refresh
             </Button>
+            <LinkButton to="/runs" size="sm">
+              Experiment Runs
+            </LinkButton>
             <LinkButton to="/telemetry" variant="primary" size="sm">
               Analyze Telemetry
             </LinkButton>
@@ -117,51 +179,31 @@ export function ResearchPage({ health }: ResearchPageProps) {
       />
 
       <nav className="research-section-nav" aria-label="Research sections">
-        <a href="#research-overview" className="research-section-link">
-          Overview
-        </a>
-        <a href="#model-catalog" className="research-section-link">
-          Models
-        </a>
-        <a href="#dataset-catalog" className="research-section-link">
-          Datasets
-        </a>
-        <a href="#experiment-runs" className="research-section-link">
-          Experiment Runs
-        </a>
-        <a href="#evaluation-comparison" className="research-section-link">
-          Evaluation
-        </a>
-        <a href="#per-channel" className="research-section-link">
-          Per-Channel
-        </a>
-        <a href="#threshold-sensitivity" className="research-section-link">
-          Threshold Sensitivity
-        </a>
-        <a href="#ablation-studies" className="research-section-link">
-          Ablations
-        </a>
-        <a href="#research-mode" className="research-section-link">
-          Research Mode
-        </a>
+        {RESEARCH_SECTIONS.map((sec) => {
+          const isActive = activeSection === sec.id;
+          return (
+            <a
+              key={sec.id}
+              href={`#${sec.id}`}
+              className={`research-section-link${isActive ? " research-section-link--active" : ""}`}
+              aria-current={isActive ? "true" : undefined}
+              onClick={() => setActiveSection(sec.id)}
+            >
+              {sec.label}
+            </a>
+          );
+        })}
       </nav>
 
-      <div id="research-overview">
+      <div id="research-overview" className="research-anchor-target">
         <ResearchOverviewSection
           discoveredRunsCount={availableRuns.length}
           apiConnected={health.status === "ready"}
+          runsLoading={runsLoading}
         />
       </div>
 
-      <div id="model-catalog">
-        <ModelCatalogSection runs={discoveredRuns} />
-      </div>
-
-      <div id="dataset-catalog">
-        <DatasetCatalogSection />
-      </div>
-
-      <div id="experiment-runs">
+      <div id="experiment-runs" className="research-anchor-target">
         <ExperimentRunsSection
           runs={discoveredRuns}
           loading={runsLoading}
@@ -170,7 +212,15 @@ export function ResearchPage({ health }: ResearchPageProps) {
         />
       </div>
 
-      <div id="evaluation-comparison">
+      <div id="model-catalog" className="research-anchor-target">
+        <ModelCatalogSection runs={discoveredRuns} />
+      </div>
+
+      <div id="dataset-catalog" className="research-anchor-target">
+        <DatasetCatalogSection />
+      </div>
+
+      <div id="evaluation-comparison" className="research-anchor-target">
         <EvaluationComparisonSection
           leaderboard={artifacts?.leaderboard ?? null}
           loading={effectiveArtifactsLoading}
@@ -178,11 +228,11 @@ export function ResearchPage({ health }: ResearchPageProps) {
         />
       </div>
 
-      <div id="per-channel">
+      <div id="per-channel" className="research-anchor-target">
         <PerChannelSection runs={discoveredRuns} />
       </div>
 
-      <div id="threshold-sensitivity">
+      <div id="threshold-sensitivity" className="research-anchor-target">
         <ThresholdSensitivitySection
           sensitivity={artifacts?.threshold_sensitivity ?? null}
           loading={effectiveArtifactsLoading}
@@ -190,7 +240,7 @@ export function ResearchPage({ health }: ResearchPageProps) {
         />
       </div>
 
-      <div id="ablation-studies">
+      <div id="ablation-studies" className="research-anchor-target">
         <AblationStudiesSection
           ablation={artifacts?.multichannel_ablation ?? null}
           loading={effectiveArtifactsLoading}
@@ -198,7 +248,7 @@ export function ResearchPage({ health }: ResearchPageProps) {
         />
       </div>
 
-      <div id="research-mode">
+      <div id="research-mode" className="research-anchor-target">
         <ResearchModePanel />
       </div>
     </div>

@@ -145,17 +145,18 @@ export function StreamReplayPlayer({
           <div>
             <p className="wf-step-kicker">TELEMETRY REPLAY</p>
             <h2 className="card-title">Chronological Streaming Replay</h2>
-            <p className="card-subtitle mono">POST /stream/replay</p>
+            <p className="card-subtitle">
+              Chronological playback over stored or uploaded telemetry.
+            </p>
           </div>
           <button type="button" className="btn btn--sm" onClick={onClose}>
-            Close
+            Cancel
           </button>
         </div>
         <div className="alert">
-          <div className="alert-title">Replaying telemetry chronologically...</div>
+          <div className="alert-title">Preparing chronological replay...</div>
           <p className="alert-body">
-            Running stateless chronological replay through{" "}
-            <code className="mono">StreamingTelemetrySession</code>.
+            Evaluating sliding windows in strict chronological order.
           </p>
         </div>
       </section>
@@ -169,7 +170,9 @@ export function StreamReplayPlayer({
           <div>
             <p className="wf-step-kicker">TELEMETRY REPLAY</p>
             <h2 className="card-title">Chronological Streaming Replay</h2>
-            <p className="card-subtitle mono">POST /stream/replay</p>
+            <p className="card-subtitle">
+              Chronological playback over stored or uploaded telemetry.
+            </p>
           </div>
           <button type="button" className="btn btn--sm" onClick={onClose}>
             Close

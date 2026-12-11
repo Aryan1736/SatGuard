@@ -40,13 +40,19 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  min-height: 37px;
+  min-height: 38px;
+  padding: 8px 18px;
 }
 
 .ts-overview-main .btn--primary:hover:not(:disabled) {
-  background-color: #ff714f;
-  border-color: #ff714f;
+  background-color: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
   color: var(--sg-on-primary);
+}
+
+.ts-overview-main .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .ts-overview-main .chart-svg {
@@ -95,6 +101,12 @@
   color: var(--sg-on-primary);
 }
 
+.ts-overview-main .btn--active:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
+  color: var(--sg-on-primary);
+}
+
 .ts-overview-main .telemetry-source-toggles {
   display: flex;
   align-items: center;
@@ -103,9 +115,20 @@
 }
 
 .ts-overview-main .upload-panel {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--sg-border-subtle);
+  margin-top: 10px;
+}
+
+.ts-overview-main .upload-dropzone {
+  padding: 16px;
+  border: 1px dashed var(--sg-border-strong);
+  border-radius: 2px;
+  background-color: rgba(11, 11, 14, 0.72);
+  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+}
+
+.ts-overview-main .upload-dropzone--dragging {
+  border-color: var(--sg-primary);
+  background-color: rgba(242, 92, 56, 0.08);
 }
 
 .ts-overview-main .upload-panel-row {
@@ -136,9 +159,185 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 112px;
+  max-height: 150px;
   overflow-y: auto;
-  padding-top: 4px;
+  padding-top: 8px;
+}
+
+.ts-overview-main .feature-selected-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ts-overview-main .feature-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--accent-primary-border);
+  background-color: rgba(242, 92, 56, 0.14);
+  color: var(--sg-secondary);
+  border-radius: 2px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.ts-overview-main .feature-chip-remove {
+  border: none;
+  background: transparent;
+  color: var(--sg-text-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+  font-size: 13px;
+}
+
+.ts-overview-main .feature-chip-remove:hover {
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .feature-picker-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: var(--sg-canvas);
+}
+
+.ts-overview-main .feature-picker-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.ts-overview-main .feature-picker-search .field-input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.ts-overview-main .chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ts-overview-main .chart-section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .chart-section-meta {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .chart-section-desc {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .interval-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ts-overview-main .interval-card {
+  padding: 14px 16px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: var(--sg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+}
+
+.ts-overview-main .interval-card--selected {
+  border-color: var(--sg-primary);
+  background-color: rgba(242, 92, 56, 0.08);
+}
+
+.ts-overview-main .interval-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .interval-card-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.ts-overview-main .interval-card-index {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sg-primary);
+}
+
+.ts-overview-main .interval-card-range {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .interval-card-duration {
+  font-size: 12px;
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .interval-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.ts-overview-main .interval-card-metrics dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sg-text-muted);
+  margin-bottom: 2px;
+}
+
+.ts-overview-main .interval-card-metrics dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ts-overview-main .gt-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: var(--sg-canvas);
+  font-size: 12px;
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .gt-summary-counts strong {
+  color: var(--sg-secondary);
 }
 
 .ts-overview-main .feature-chip {
@@ -338,6 +537,23 @@
   background-color: rgba(242, 92, 56, 0.09);
 }
 
+.ts-overview-main .wf-source-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ts-overview-main .wf-source-card-icon {
+  color: var(--sg-text-muted);
+  flex-shrink: 0;
+}
+
+.ts-overview-main .wf-source-card--active .wf-source-card-icon {
+  color: var(--sg-primary);
+}
+
 .ts-overview-main .wf-source-card-tag {
   font-size: 10.5px;
   letter-spacing: 0.06em;
@@ -419,10 +635,117 @@
   font-size: 13px;
 }
 
+.ts-overview-main .wf-details-disclosure {
+  margin-top: 10px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: rgba(11, 11, 14, 0.6);
+  padding: 8px 12px;
+}
+
+.ts-overview-main .wf-details-disclosure summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--sg-text-muted);
+  letter-spacing: 0.04em;
+}
+
+.ts-overview-main .wf-details-disclosure summary:hover {
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .wf-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  margin: 10px 0 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sg-border-subtle);
+}
+
+.ts-overview-main .wf-details-grid dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sg-text-muted);
+  margin-bottom: 2px;
+}
+
+.ts-overview-main .wf-details-grid dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sg-secondary);
+  word-break: break-word;
+}
+
+.ts-overview-main .wf-model-card {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: 2px;
+  background-color: var(--sg-canvas);
+}
+
+.ts-overview-main .wf-model-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .wf-model-card-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--sg-secondary);
+}
+
+.ts-overview-main .wf-model-card-summary {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sg-text-secondary);
+}
+
+.ts-overview-main .wf-model-card-dataset {
+  font-size: 11px;
+  color: var(--sg-text-secondary);
+  border: 1px solid var(--sg-border-default);
+  background-color: var(--sg-surface-elevated);
+  border-radius: 2px;
+  padding: 2px 8px;
+}
+
+.ts-overview-main .wf-model-card-compat {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--sg-text-muted);
+}
+
+.ts-overview-main .wf-model-card-compat strong {
+  color: var(--sg-text-secondary);
+  font-weight: 500;
+}
+
 .ts-overview-main .wf-execute-bar {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--sg-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ts-overview-main .wf-secondary-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .ts-overview-main .wf-advanced-wrap {

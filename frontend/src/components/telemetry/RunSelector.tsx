@@ -1,5 +1,9 @@
 import type { RunMetadataResponse } from "../../api/types";
 import type { RunFilterValues } from "../../hooks/useRunsMetadata";
+import {
+  formatDatasetName,
+  getModelPresentation,
+} from "../../utils/modelLabels";
 import { RunFilterControls } from "../runs/RunFilterControls";
 import type { ComparisonLoadState } from "./RunComparisonView";
 
@@ -50,8 +54,9 @@ function RunMetadataSummary({
   }
 
   const meta = metaState.data;
-  const datasetLabel =
-    meta.dataset.subset ?? meta.dataset.dataset_name ?? "Unspecified";
+  const modelInfo = getModelPresentation(meta.model_type);
+  const rawDataset = meta.dataset.subset ?? meta.dataset.dataset_name;
+  const datasetLabel = formatDatasetName(rawDataset);
   const expectedFeatures =
     meta.expected_input_n_features ??
     (selectedChannelId ? meta.channel_feature_counts[selectedChannelId] : undefined) ??
@@ -60,47 +65,60 @@ function RunMetadataSummary({
     !selectedChannelId || meta.channel_ids.includes(selectedChannelId);
 
   return (
-    <dl className="wf-meta-strip" aria-label={`${label} metadata`}>
-      <div>
-        <dt>Model</dt>
-        <dd className="mono">{meta.model_type}</dd>
-      </div>
-      <div>
-        <dt>Dataset</dt>
-        <dd className="mono">
+    <div className="wf-model-card" aria-label={`${label} metadata`}>
+      <div className="wf-model-card-head">
+        <div>
+          <span className="wf-model-card-title">{modelInfo.label}</span>
+          <p className="wf-model-card-summary">{modelInfo.summary}</p>
+        </div>
+        <span className="wf-model-card-dataset mono">
           {datasetLabel}
           {meta.dataset.is_synthetic ? " (Synthetic)" : ""}
-        </dd>
+        </span>
       </div>
-      <div>
-        <dt>Window / Stride</dt>
-        <dd className="mono">
-          {meta.window_config.window_length} / {meta.window_config.stride}
-        </dd>
-      </div>
-      <div>
-        <dt>Expected Input Features</dt>
-        <dd className="mono">
-          {expectedFeatures !== null && expectedFeatures !== undefined
-            ? expectedFeatures
-            : "Varies by channel"}
-          {meta.feature_indices && meta.feature_indices.length > 0
-            ? ` (uses [${meta.feature_indices.join(", ")}])`
-            : ""}
-        </dd>
-      </div>
-      <div>
-        <dt>Trained Channels</dt>
-        <dd className="mono">
-          {meta.channel_ids.length}
-          {selectedChannelId
-            ? channelTrained
-              ? ` · ${selectedChannelId} supported`
-              : ` · ${selectedChannelId} not listed`
-            : ""}
-        </dd>
-      </div>
-    </dl>
+
+      <p className="wf-model-card-compat">
+        <strong>Compatibility:</strong> {modelInfo.compatibility}
+      </p>
+
+      <details className="wf-details-disclosure">
+        <summary>Technical details</summary>
+        <dl className="wf-details-grid">
+          <div>
+            <dt>Model Identifier</dt>
+            <dd className="mono">{meta.model_type}</dd>
+          </div>
+          <div>
+            <dt>Window / Stride</dt>
+            <dd className="mono">
+              {meta.window_config.window_length} / {meta.window_config.stride}
+            </dd>
+          </div>
+          <div>
+            <dt>Expected Input Features</dt>
+            <dd className="mono">
+              {expectedFeatures !== null && expectedFeatures !== undefined
+                ? expectedFeatures
+                : "Varies by channel"}
+              {meta.feature_indices && meta.feature_indices.length > 0
+                ? ` (uses [${meta.feature_indices.join(", ")}])`
+                : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>Trained Channels</dt>
+            <dd className="mono">
+              {meta.channel_ids.length}
+              {selectedChannelId
+                ? channelTrained
+                  ? ` · ${selectedChannelId} supported`
+                  : ` · ${selectedChannelId} not listed`
+                : ""}
+            </dd>
+          </div>
+        </dl>
+      </details>
+    </div>
   );
 }
 

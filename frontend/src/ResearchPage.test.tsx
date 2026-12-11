@@ -290,21 +290,21 @@ describe("Research & Models Dashboard (Phase 6)", () => {
     ).toBeInTheDocument();
 
     // Model catalog (5 implemented models)
-    expect(screen.getByText("Robust Z-Score Baseline")).toBeInTheDocument();
-    expect(screen.getByText("Causal EWMA Residual Baseline")).toBeInTheDocument();
-    expect(screen.getByText("Isolation Forest Baseline")).toBeInTheDocument();
-    expect(screen.getByText("Reconstruction Autoencoder")).toBeInTheDocument();
-    expect(screen.getByText("Causal 1D CNN Forecaster")).toBeInTheDocument();
+    expect(screen.getByText("E1 — Robust Z-Score")).toBeInTheDocument();
+    expect(screen.getByText("E1-EWMA — Causal EWMA Residual")).toBeInTheDocument();
+    expect(screen.getByText("E2 — Isolation Forest")).toBeInTheDocument();
+    expect(screen.getByText("E3 — Reconstruction Autoencoder")).toBeInTheDocument();
+    expect(screen.getByText("E4 — Causal 1D CNN Forecaster")).toBeInTheDocument();
 
     // Dataset catalog
-    expect(screen.getByText("NASA SMAP Telemetry")).toBeInTheDocument();
-    expect(screen.getByText("NASA MSL Telemetry")).toBeInTheDocument();
-    expect(screen.getByText("Synthetic Demo Fixture")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "NASA SMAP" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "NASA MSL" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Synthetic Demo" })).toBeInTheDocument();
 
     // Evaluation comparison + missing metric rendered as Unavailable (never 0)
     expect(await screen.findByText("Protocol Compatibility Notice")).toBeInTheDocument();
     expect(
-      screen.getByText("Metrics Not Computed in Current Pipeline")
+      screen.getByText(/Metrics Not Computed in Current Pipeline/i)
     ).toBeInTheDocument();
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
 
@@ -313,22 +313,13 @@ describe("Research & Models Dashboard (Phase 6)", () => {
     fireEvent.click(mslTab);
     expect(screen.getAllByText("E4-MSL").length).toBeGreaterThanOrEqual(1);
 
-    // Experiment runs filtering & links to /runs and /telemetry
-    const modelFilter = screen.getByLabelText("Filter runs by model");
-    fireEvent.change(modelFilter, { target: { value: "forecasting_cnn" } });
+    // Compact Experiment Runs summary banner links to /runs and /telemetry
     expect(
-      screen.getAllByText("e4_forecasting_cnn_msl26").length
-    ).toBeGreaterThanOrEqual(1);
+      screen.getByText("2 Recorded Experiment Runs Available")
+    ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Analyze (P-1)" })
-    ).not.toBeInTheDocument();
-    fireEvent.change(modelFilter, { target: { value: "" } });
-    expect(
-      screen.getByRole("link", { name: "Analyze (A-1)" })
-    ).toHaveAttribute(
-      "href",
-      "/telemetry?run=e1_robust_zscore_smap52&channel=A-1"
-    );
+      screen.getByRole("link", { name: "Open Experiment Runs" })
+    ).toHaveAttribute("href", "/runs");
 
     // Threshold sensitivity & Ablation sections
     expect(screen.getAllByText("quantile_0.99").length).toBeGreaterThanOrEqual(1);
@@ -435,7 +426,7 @@ describe("Research & Models Dashboard (Phase 6)", () => {
     expect(
       await screen.findByText("Backend Run Catalog Unavailable")
     ).toBeInTheDocument();
-    expect(screen.getByText("Robust Z-Score Baseline")).toBeInTheDocument();
-    expect(screen.getByText("NASA SMAP Telemetry")).toBeInTheDocument();
+    expect(screen.getByText("E1 — Robust Z-Score")).toBeInTheDocument();
+    expect(screen.getByText("NASA SMAP")).toBeInTheDocument();
   });
 });

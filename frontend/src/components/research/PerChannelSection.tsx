@@ -6,10 +6,11 @@ import type {
   RunMetadataResponse,
 } from "../../api/types";
 import {
+  formatModelDisplayName,
   formatResearchInt,
   formatResearchMetric,
 } from "../../utils/researchCatalog";
-import { Panel, StateNotice, StatusBadge } from "../ui";
+import { StateNotice, StatusBadge } from "../ui";
 
 interface PerChannelSectionProps {
   runs: RunMetadataResponse[];
@@ -95,19 +96,31 @@ export function PerChannelSection({ runs }: PerChannelSectionProps) {
   }, [evalData]);
 
   return (
-    <Panel
-      title="Per-Channel Performance"
-      subtitle="Inspect channel-level F1, event recall, false-alarm rate, and detection delay from GET /runs/{run_id}/evaluation."
-      ariaLabelledBy="per-channel-heading"
+    <section
+      className="research-section"
+      aria-labelledby="per-channel-performance-heading"
     >
+      <div className="research-section-header">
+        <h2
+          id="per-channel-performance-heading"
+          className="research-section-title"
+        >
+          Per-Channel Performance
+        </h2>
+        <p className="research-section-subtitle">
+          Inspect channel-level F1, event recall, false-alarm rate, and
+          detection delay across individual spacecraft telemetry channels.
+        </p>
+      </div>
+
       {runs.length === 0 ? (
         <StateNotice
           tone="neutral"
           title="No Runs Available"
-          message="Per-channel evaluation requires at least one discovered run on the backend."
+          message="Per-channel evaluation requires at least one discovered experiment run."
         />
       ) : (
-        <>
+        <div className="research-card-surface">
           <div className="research-filter-row">
             <label className="field">
               <span className="field-label">Experiment Run</span>
@@ -119,7 +132,7 @@ export function PerChannelSection({ runs }: PerChannelSectionProps) {
               >
                 {runs.map((r) => (
                   <option key={r.run_id} value={r.run_id}>
-                    {r.run_id} ({r.model_type})
+                    {r.run_id} — {formatModelDisplayName(r.model_type)}
                   </option>
                 ))}
               </select>
@@ -148,7 +161,7 @@ export function PerChannelSection({ runs }: PerChannelSectionProps) {
           </div>
 
           {summaryStats ? (
-            <div className="research-chip-row" style={{ marginBottom: "var(--space-3)" }}>
+            <div className="research-chip-row research-summary-strip">
               <span className="research-chip">
                 Channels: {summaryStats.total}
               </span>
@@ -200,64 +213,74 @@ export function PerChannelSection({ runs }: PerChannelSectionProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredChannels.map((ch) => (
-                    <tr key={ch.channel_id}>
-                      <td className="mono">{ch.channel_id}</td>
-                      <td className="num mono">
-                        {formatResearchInt(ch.test_length)}
-                      </td>
-                      <td className="num mono">
-                        {formatResearchMetric(ch.threshold, 3)}
-                      </td>
-                      <td className="num mono">
-                        {formatResearchMetric(ch.precision)}
-                      </td>
-                      <td className="num mono">
-                        {formatResearchMetric(ch.recall)}
-                      </td>
-                      <td className="num mono">
-                        {formatResearchMetric(ch.f1)}
-                      </td>
-                      <td className="num mono">
-                        {typeof ch.false_alarm_rate === "number" &&
-                        ch.false_alarm_rate >= 0.9 ? (
-                          <StatusBadge tone="warn">
-                            {ch.false_alarm_rate.toFixed(3)}
-                          </StatusBadge>
-                        ) : (
-                          formatResearchMetric(ch.false_alarm_rate)
-                        )}
-                      </td>
-                      <td className="num mono">
-                        {ch.detected_events !== null &&
-                        ch.detected_events !== undefined &&
-                        ch.total_events !== null &&
-                        ch.total_events !== undefined
-                          ? `${ch.detected_events}/${ch.total_events}`
-                          : "Unavailable"}
-                      </td>
-                      <td className="num mono">
-                        {formatResearchMetric(ch.event_recall)}
-                      </td>
-                      <td className="num mono">
-                        {formatResearchMetric(ch.mean_detection_delay, 1)}
-                      </td>
-                      <td>
-                        <Link
-                          to={`/telemetry?run=${encodeURIComponent(activeRunId)}&channel=${encodeURIComponent(ch.channel_id)}`}
-                          className="research-inline-link"
-                        >
-                          Telemetry
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredChannels.map((ch) => {
+                    const isZeroDet = ch.detected_events === 0;
+                    const isHighFar =
+                      typeof ch.false_alarm_rate === "number" &&
+                      ch.false_alarm_rate >= 0.9;
+                    return (
+                      <tr
+                        key={ch.channel_id}
+                        className={
+                          isZeroDet ? "research-row-muted" : undefined
+                        }
+                      >
+                        <td className="mono">{ch.channel_id}</td>
+                        <td className="num mono">
+                          {formatResearchInt(ch.test_length)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(ch.threshold, 3)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(ch.precision)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(ch.recall)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(ch.f1)}
+                        </td>
+                        <td className="num mono">
+                          {isHighFar && typeof ch.false_alarm_rate === "number" ? (
+                            <StatusBadge tone="warn">
+                              {ch.false_alarm_rate.toFixed(3)}
+                            </StatusBadge>
+                          ) : (
+                            formatResearchMetric(ch.false_alarm_rate)
+                          )}
+                        </td>
+                        <td className="num mono">
+                          {ch.detected_events !== null &&
+                          ch.detected_events !== undefined &&
+                          ch.total_events !== null &&
+                          ch.total_events !== undefined
+                            ? `${ch.detected_events}/${ch.total_events}`
+                            : "Unavailable"}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(ch.event_recall)}
+                        </td>
+                        <td className="num mono">
+                          {formatResearchMetric(ch.mean_detection_delay, 1)}
+                        </td>
+                        <td>
+                          <Link
+                            to={`/telemetry?run=${encodeURIComponent(activeRunId)}&channel=${encodeURIComponent(ch.channel_id)}`}
+                            className="research-inline-link"
+                          >
+                            Telemetry
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
-        </>
+        </div>
       )}
-    </Panel>
+    </section>
   );
 }

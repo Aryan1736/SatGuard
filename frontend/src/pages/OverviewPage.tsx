@@ -1,7 +1,12 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ApiHealthCard } from "../components/status/ApiHealthCard";
-import { DiscoveredRunsCard } from "../components/status/DiscoveredRunsCard";
+import type { RunMetadataResponse } from "../api/types";
 import type { HealthStatusState } from "../hooks/useHealthStatus";
+import {
+  getRunDatasetLabel,
+  useRunsMetadata,
+} from "../hooks/useRunsMetadata";
+import { IMPLEMENTED_MODELS } from "../utils/researchCatalog";
 import "../styles/landing.css";
 import "../styles/overview.css";
 
@@ -12,197 +17,339 @@ interface OverviewPageProps {
   };
 }
 
+const MAX_RECENT_RUNS = 6;
+
+const DATASET_DISPLAY_LABELS: Record<string, string> = {
+  smap: "SMAP",
+  msl: "MSL",
+  synthetic_demo: "Synthetic Demo",
+};
+
+function formatDatasetLabel(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  return DATASET_DISPLAY_LABELS[key] ?? raw;
+}
+
+function formatRunDate(timestampUtc: string | null): string | null {
+  if (!timestampUtc) return null;
+  const parsed = Date.parse(timestampUtc);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function getRunMetaSummary(run: RunMetadataResponse): string {
+  const parts: string[] = [];
+  if (run.dataset.n_channels > 0) {
+    parts.push(
+      `${run.dataset.n_channels} ${run.dataset.n_channels === 1 ? "channel" : "channels"}`
+    );
+  }
+  const micro = run.evaluation_summary?.micro as
+    | Record<string, unknown>
+    | undefined;
+  if (micro && typeof micro.f1 === "number") {
+    parts.push(`Eval F1 ${micro.f1.toFixed(3)}`);
+  }
+  const dateLabel = formatRunDate(run.timestamp_utc);
+  if (dateLabel) {
+    parts.push(dateLabel);
+  }
+  return parts.join(" · ") || "Ready for inspection";
+}
+
 export function OverviewPage({ health }: OverviewPageProps) {
-  const apiReachability =
+  const {
+    availableRuns,
+    runsMetadataStatus,
+    runsMetadata,
+    runsById,
+    datasets,
+    runsMetadataError,
+  } = useRunsMetadata(health);
+
+  const recentRuns = useMemo(() => {
+    if (runsMetadata.length > 0) {
+      const sorted = [...runsMetadata].sort((a, b) => {
+        const ta = a.timestamp_utc ? Date.parse(a.timestamp_utc) : 0;
+        const tb = b.timestamp_utc ? Date.parse(b.timestamp_utc) : 0;
+        return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+      });
+      return sorted.slice(0, MAX_RECENT_RUNS).map((run) => ({
+        runId: run.run_id,
+        meta: run,
+      }));
+    }
+
+    return availableRuns.slice(0, MAX_RECENT_RUNS).map((runId) => ({
+      runId,
+      meta: runsById.get(runId) ?? null,
+    }));
+  }, [runsMetadata, availableRuns, runsById]);
+
+  const isLoading =
+    health.status === "loading" || runsMetadataStatus === "loading";
+  const hasError =
+    health.status === "error" || runsMetadataStatus === "error";
+
+  const runsCountDisplay =
     health.status === "loading"
-      ? "Checking..."
+      ? "…"
       : health.status === "error"
-        ? "Unavailable"
-        : "Connected";
+        ? "—"
+        : String(availableRuns.length);
 
-  const serviceValue =
-    health.status === "ready"
-      ? `${health.data.service} v${health.data.version}`
-      : "—";
+  const formattedDatasets = useMemo(() => {
+    const seen = new Set<string>();
+    const labels: string[] = [];
+    for (const ds of datasets) {
+      const label = formatDatasetLabel(ds);
+      if (!seen.has(label)) {
+        seen.add(label);
+        labels.push(label);
+      }
+    }
+    return labels;
+  }, [datasets]);
 
-  const runsRootValue =
-    health.status === "ready"
-      ? health.data.runs_root_exists
-        ? "Available"
-        : "Missing"
-      : "—";
+  const modelFamiliesCount = useMemo(
+    () => new Set(IMPLEMENTED_MODELS.map((m) => m.family)).size,
+    []
+  );
 
-  const runsCountValue =
-    health.status === "ready"
-      ? String(health.data.available_runs.length)
-      : "—";
+  const datasetsDisplay =
+    isLoading
+      ? "…"
+      : hasError
+        ? "—"
+        : formattedDatasets.length > 0
+          ? formattedDatasets.join(" · ")
+          : "None";
 
   return (
     <>
-            <header className="ov-page-header">
-              <div className="ov-page-header-row">
-                <div>
-                  <p className="ts-kicker">CONSOLE · LIVE SYSTEM STATUS</p>
-                  <h1 className="ov-page-title">Mission Control Overview</h1>
-                  <p className="ov-page-description">
-                    Live status and artifact discovery for the SatGuard
-                    spacecraft telemetry anomaly-detection research prototype.
-                  </p>
-                </div>
+      {/* Section A — Page Header */}
+      <header className="ov-page-header">
+        <div className="ov-page-header-row">
+          <div>
+            <h1 className="ov-page-title">Mission Overview</h1>
+            <p className="ov-page-description">
+              Your workspace for exploring spacecraft telemetry, running anomaly
+              detection experiments, and investigating unusual behavior.
+            </p>
+          </div>
+        </div>
+      </header>
 
-                <div className="ov-header-meta">
-                  {health.checkedAt ? (
-                    <span className="ov-checked-note mono">
-                      Last checked {health.checkedAt.toLocaleTimeString()}
-                    </span>
-                  ) : null}
-                  <div className="ov-quick-actions">
-                    <Link to="/runs" className="ts-split-btn ts-split-btn--light">
-                      <span className="ts-split-label">Inspect Runs</span>
-                      <span
-                        className="ts-split-arrow ts-split-arrow--accent"
-                        aria-hidden="true"
-                      >
-                        →
+      {/* Section B — Primary Actions */}
+      <section className="ov-actions-grid" aria-label="Primary workspace actions">
+        <Link to="/telemetry" className="ov-action-card ov-action-card--primary">
+          <div className="ov-action-top">
+            <span className="ov-action-kicker">PRIMARY WORKFLOW</span>
+            <svg
+              className="ov-action-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <polyline
+                points="2,11 5.5,11 7.5,4.5 11,15 13.5,8.5 18,8.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <h2 className="ov-action-title">Analyze Telemetry</h2>
+          <p className="ov-action-desc">
+            Start a new spacecraft telemetry analysis.
+          </p>
+          <span className="ov-action-link">
+            Open Telemetry Workspace <span aria-hidden="true">→</span>
+          </span>
+        </Link>
+
+        <Link to="/demo" className="ov-action-card">
+          <div className="ov-action-top">
+            <span className="ov-action-kicker">GUIDED EXAMPLE</span>
+            <svg
+              className="ov-action-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <polygon
+                points="5.5,3.5 16,10 5.5,16.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <h2 className="ov-action-title">Try Demo</h2>
+          <p className="ov-action-desc">
+            Explore SatGuard using a preconfigured NASA telemetry example.
+          </p>
+          <span className="ov-action-link">
+            Launch Interactive Demo <span aria-hidden="true">→</span>
+          </span>
+        </Link>
+      </section>
+
+      {/* Section C — Research Statistics */}
+      <section className="ov-stats-grid" aria-label="Workspace statistics">
+        <div className="ov-stat-cell">
+          <span className="ov-kv-label">Available Experiment Runs</span>
+          <span className="ov-summary-value mono">{runsCountDisplay}</span>
+          <span className="ov-summary-meta">
+            {health.status === "error"
+              ? "Unavailable while offline"
+              : "Trained runs ready for scoring & inspection"}
+          </span>
+        </div>
+
+        <div className="ov-stat-cell">
+          <span className="ov-kv-label">Supported Datasets</span>
+          <span className="ov-summary-value">{datasetsDisplay}</span>
+          <span className="ov-summary-meta">
+            NASA benchmark telemetry collections
+          </span>
+        </div>
+
+        <div className="ov-stat-cell">
+          <span className="ov-kv-label">Implemented Detectors</span>
+          <span className="ov-summary-value mono">
+            {IMPLEMENTED_MODELS.length}
+          </span>
+          <span className="ov-summary-meta">
+            {modelFamiliesCount} families across E1–E4 stages
+          </span>
+        </div>
+      </section>
+
+      {/* Section D — Recent Experiment Activity */}
+      <section className="card" aria-labelledby="recent-runs-heading">
+        <div className="card-header">
+          <div>
+            <h2 id="recent-runs-heading" className="card-title">
+              Recent Experiment Runs
+            </h2>
+            <p className="card-subtitle">
+              Select a trained run to inspect its configuration, channels, and
+              evaluation summary.
+            </p>
+          </div>
+          <Link to="/runs" className="ov-section-link mono">
+            View All Experiments <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+
+        {isLoading ? (
+          <div className="ov-state-notice" role="status" aria-live="polite">
+            Loading recent experiment runs...
+          </div>
+        ) : hasError ? (
+          <div className="alert alert--error" role="alert">
+            <div className="alert-title">Unable to load experiment runs</div>
+            <p className="alert-body">
+              {health.status === "error"
+                ? health.error.message
+                : runsMetadataError?.message ??
+                  "The workspace could not retrieve experiment metadata."}
+            </p>
+            <button type="button" className="btn" onClick={health.retry}>
+              Retry
+            </button>
+          </div>
+        ) : recentRuns.length === 0 ? (
+          <div className="ov-state-notice">
+            <p>No experiment runs are available in this workspace yet.</p>
+            <Link to="/demo" className="ov-inline-link">
+              Try the preconfigured NASA telemetry demo →
+            </Link>
+          </div>
+        ) : (
+          <ul className="ov-runs-list">
+            {recentRuns.map(({ runId, meta }) => {
+              const rawDataset = meta ? getRunDatasetLabel(meta) : "";
+              const datasetLabel = rawDataset
+                ? formatDatasetLabel(rawDataset)
+                : "";
+              return (
+                <li key={runId} className="ov-run-item">
+                  <Link
+                    to={`/runs?run=${encodeURIComponent(runId)}`}
+                    className="ov-run-row"
+                  >
+                    <div className="ov-run-main">
+                      <span className="ov-run-id mono">{runId}</span>
+                      {meta ? (
+                        <div className="ov-run-tags">
+                          <span className="ov-run-tag mono">
+                            {meta.model_type}
+                          </span>
+                          {datasetLabel ? (
+                            <span className="ov-run-tag mono">
+                              {datasetLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="ov-run-aside">
+                      <span className="ov-run-meta">
+                        {meta
+                          ? getRunMetaSummary(meta)
+                          : "Trained run available"}
                       </span>
-                    </Link>
-                    <Link
-                      to="/telemetry"
-                      className="ts-split-btn ts-split-btn--accent"
-                    >
-                      <span className="ts-split-label">Score Telemetry</span>
-                      <span
-                        className="ts-split-arrow ts-split-arrow--dark"
-                        aria-hidden="true"
-                      >
-                        →
+                      <span className="ov-run-inspect mono">
+                        Inspect <span aria-hidden="true">→</span>
                       </span>
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </header>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
-            <section className="ov-summary-grid" aria-label="Backend status summary">
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Backend API</span>
-                <span className="ov-summary-value">{apiReachability}</span>
-                <span className="ov-summary-meta mono">{health.baseUrl}</span>
-              </div>
+      {/* Section E — Research Environment */}
+      <section className="card ov-env-card" aria-labelledby="research-env-heading">
+        <div className="ov-env-content">
+          <div>
+            <h2 id="research-env-heading" className="card-title">
+              Research Environment
+            </h2>
+            <p className="ov-env-copy">
+              SatGuard evaluates statistical and compact neural anomaly
+              detectors on public NASA SMAP and MSL benchmark telemetry using
+              chronological, leakage-free splits, reproducible experiment
+              configs, and interval-level channel attribution.
+            </p>
+          </div>
+          <Link to="/research" className="ov-section-link mono">
+            Explore Research &amp; Models <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      </section>
 
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Service &amp; Version</span>
-                <span className="ov-summary-value mono">{serviceValue}</span>
-                <span className="ov-summary-meta">
-                  {health.status === "ready"
-                    ? `Status: ${health.data.status}`
-                    : "Awaiting /health response"}
-                </span>
-              </div>
-
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Runs Root</span>
-                <span className="ov-summary-value">{runsRootValue}</span>
-                <span className="ov-summary-meta mono">
-                  {health.status === "ready" ? health.data.runs_root : "—"}
-                </span>
-              </div>
-
-              <div className="ov-summary-cell">
-                <span className="ov-kv-label">Discovered Runs</span>
-                <span className="ov-summary-value mono">{runsCountValue}</span>
-                <span className="ov-summary-meta">
-                  Directories with <code className="mono">run_summary.json</code>
-                </span>
-              </div>
-            </section>
-
-            <div className="ov-panels-stack">
-              <DiscoveredRunsCard health={health} />
-              <ApiHealthCard health={health} />
-            </div>
-
-            <div className="ov-bottom-grid">
-              <section className="card">
-                <h2 className="card-title">Active Backend Endpoints</h2>
-                <p className="card-subtitle">
-                  Verified against{" "}
-                  <code className="mono">src/satguard/api/app.py</code> on this
-                  branch.
-                </p>
-                <ul className="contract-list">
-                  <li className="contract-row">
-                    <span className="contract-endpoint">GET /health</span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">GET /runs</span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">
-                      GET /runs/&#123;run_id&#125;
-                    </span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">
-                      GET /datasets/smap-msl/channels*
-                    </span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">
-                      POST /telemetry/upload
-                    </span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">POST /score</span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">POST /investigate</span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                  <li className="contract-row">
-                    <span className="contract-endpoint">
-                      POST /stream/replay
-                    </span>
-                    <span className="status-pill status-pill--ok">
-                      Integrated
-                    </span>
-                  </li>
-                </ul>
-              </section>
-
-              <section className="card">
-                <h2 className="card-title">Scope &amp; Research Integrity</h2>
-                <p className="card-subtitle">
-                  SatGuard is a research prototype for evaluating anomaly
-                  detectors on public NASA SMAP/MSL telemetry.
-                </p>
-                <p className="muted-note">
-                  An anomaly score indicates unusual temporal behavior—it does
-                  not diagnose a physical fault or root cause, and SatGuard is
-                  not intended for operational spacecraft monitoring.
-                </p>
-              </section>
-            </div>
+      {/* Section F — Research Disclaimer */}
+      <p className="ov-disclaimer" role="note">
+        <strong>Research Prototype:</strong> SatGuard is not flight-qualified or
+        intended for operational spacecraft monitoring. Anomaly scores indicate
+        unusual temporal behavior and do not establish physical spacecraft
+        faults or root causes.
+      </p>
     </>
   );
 }

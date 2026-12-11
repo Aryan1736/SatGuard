@@ -100,38 +100,59 @@ export function DatasetChannelSelector({
       ) : null}
 
       {selectedChannel ? (
-        <dl className="wf-meta-strip" aria-label="Selected channel metadata">
-          <div>
-            <dt>Spacecraft</dt>
-            <dd className="mono">{selectedChannel.spacecraft ?? "Unknown"}</dd>
-          </div>
-          <div>
-            <dt>Samples</dt>
-            <dd className="mono">
-              {selectedChannel.sample_count !== null
-                ? selectedChannel.sample_count.toLocaleString()
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Test Split</dt>
-            <dd className="mono">
-              {selectedChannel.has_test_data ? "Available" : "Unavailable"}
-            </dd>
-          </div>
-          <div>
-            <dt>Ground Truth</dt>
-            <dd className="mono">
-              {selectedChannel.has_ground_truth ? "Reference labels" : "Unavailable"}
-            </dd>
-          </div>
-          <div>
-            <dt>Policy Status</dt>
-            <dd className="mono">
-              {selectedChannel.included ? "Included" : "Excluded"}
-            </dd>
-          </div>
-        </dl>
+        <>
+          <dl className="wf-meta-strip" aria-label="Selected channel metadata">
+            <div>
+              <dt>Dataset / Spacecraft</dt>
+              <dd className="mono">{selectedChannel.spacecraft ?? "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Selected Channel</dt>
+              <dd className="mono">
+                {selectedChannel.channel_id}
+                {selectedChannel.included ? " (Included)" : " (Excluded)"}
+              </dd>
+            </div>
+            <div>
+              <dt>Number of Samples</dt>
+              <dd className="mono">
+                {selectedChannel.sample_count !== null
+                  ? selectedChannel.sample_count.toLocaleString()
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Ground Truth Availability</dt>
+              <dd className="mono">
+                {selectedChannel.has_ground_truth ? "Available" : "Unavailable"}
+              </dd>
+            </div>
+          </dl>
+
+          <details className="wf-details-disclosure">
+            <summary>Dataset Details</summary>
+            <dl className="wf-details-grid">
+              <div>
+                <dt>Test Split</dt>
+                <dd className="mono">
+                  {selectedChannel.has_test_data ? "Available" : "Unavailable"}
+                </dd>
+              </div>
+              <div>
+                <dt>Policy Status</dt>
+                <dd className="mono">
+                  {selectedChannel.included ? "Included" : "Excluded"}
+                </dd>
+              </div>
+              {selectedChannel.notes ? (
+                <div>
+                  <dt>Manifest Note</dt>
+                  <dd>{selectedChannel.notes}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </details>
+        </>
       ) : null}
 
       {selectedChannel && !selectedChannel.has_test_data ? (

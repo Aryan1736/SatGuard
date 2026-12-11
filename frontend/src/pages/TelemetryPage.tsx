@@ -11,6 +11,7 @@ import {
   DataSourceSelector,
   type DataSourcePath,
 } from "../components/telemetry/DataSourceSelector";
+import { FeatureSelector } from "../components/telemetry/FeatureSelector";
 import { IntervalInvestigationPanel } from "../components/telemetry/IntervalInvestigationPanel";
 import { IntervalsTableCard } from "../components/telemetry/IntervalsTableCard";
 import {
@@ -406,41 +407,56 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
       (compareRunAState.status === "ready" ||
         compareRunBState.status === "ready"));
 
+  const hasDataSelected =
+    activePath === "upload"
+      ? Boolean(uploadedTelemetry)
+      : Boolean(selectedChannelId) && channelsState.status !== "error";
+
+  const hasModelSelected =
+    hasDataSelected &&
+    Boolean(selectedRunId) &&
+    runMetaState.status === "ready" &&
+    (mode === "single" ||
+      (Boolean(selectedRunBId) && !compareCompatibilityError));
+
   return (
     <>
       <header className="ov-page-header">
         <div className="ov-page-header-row">
           <div>
-            <p className="ts-kicker">CONSOLE · GUIDED TELEMETRY ANALYSIS</p>
             <h1 className="ov-page-title">Analyze Telemetry</h1>
             <p className="ov-page-description">
-              Select a telemetry source and trained model, verify input
-              compatibility, and run interval-level anomaly scoring without
-              retraining.
+              Select spacecraft telemetry, choose a trained detector, and run
+              anomaly detection to inspect unusual intervals.
             </p>
           </div>
           <ol className="wf-step-rail mono" aria-label="Workflow progress">
-            <li className="wf-step-pill wf-step-pill--done">1. Source</li>
             <li
-              className={`wf-step-pill${canScore ? " wf-step-pill--done" : " wf-step-pill--active"}`}
+              className={`wf-step-pill${hasDataSelected ? " wf-step-pill--done" : " wf-step-pill--active"}`}
             >
-              2. Configure
+              1. Choose Data
+            </li>
+            <li
+              className={`wf-step-pill${
+                hasModelSelected
+                  ? " wf-step-pill--done"
+                  : hasDataSelected
+                    ? " wf-step-pill--active"
+                    : ""
+              }`}
+            >
+              2. Select Model
             </li>
             <li
               className={`wf-step-pill${
                 hasResults
                   ? " wf-step-pill--done"
-                  : isScoringBusy
+                  : canScore || isScoringBusy
                     ? " wf-step-pill--active"
                     : ""
               }`}
             >
-              3. Execute
-            </li>
-            <li
-              className={`wf-step-pill${hasResults ? " wf-step-pill--active" : ""}`}
-            >
-              4. Results
+              3. Run Analysis
             </li>
           </ol>
         </div>
@@ -541,75 +557,18 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
           (mode === "compare" &&
             (compareRunAState.status === "ready" ||
               compareRunBState.status === "ready"))) ? (
-          <section className="card" aria-label="Multi-feature telemetry selection">
-            <div className="card-header">
-              <div>
-                <h2 className="card-title">Telemetry Feature Selection</h2>
-                <p className="card-subtitle">
-                  Select one or more features to plot simultaneously (no extra
-                  API requests are made when toggling features).
-                </p>
-              </div>
-              <div className="feature-quick-actions">
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={normalizeTelemetry}
-                    onChange={(event) =>
-                      setNormalizeTelemetry(event.target.checked)
-                    }
-                  />
-                  Normalize scales (0–1)
-                </label>
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={() =>
-                    setSelectedFeatures(
-                      Array.from(
-                        { length: Math.min(4, featureCount) },
-                        (_, i) => i
-                      )
-                    )
-                  }
-                >
-                  First {Math.min(4, featureCount)}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={() => setSelectedFeatures([0])}
-                >
-                  Reset (F0)
-                </button>
-              </div>
-            </div>
-            <div
-              className="feature-chips-bar"
-              role="group"
-              aria-label="Telemetry features"
-            >
-              {Array.from({ length: featureCount }, (_, idx) => {
-                const active = selectedFeatures.includes(idx);
-                const customName = activeTelemetryMatrix?.feature_names?.[idx];
-                const label =
-                  customName && customName.trim().length > 0
-                    ? `${customName} (F${idx})`
-                    : `F${idx}`;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`feature-chip mono${active ? " feature-chip--active" : ""}`}
-                    aria-pressed={active}
-                    onClick={() => toggleFeature(idx)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          <FeatureSelector
+            featureCount={featureCount}
+            selectedFeatures={selectedFeatures}
+            featureNames={activeTelemetryMatrix?.feature_names}
+            normalizeTelemetry={normalizeTelemetry}
+            onChangeNormalize={setNormalizeTelemetry}
+            onToggleFeature={toggleFeature}
+            onSelectFirstN={(count) =>
+              setSelectedFeatures(Array.from({ length: count }, (_, i) => i))
+            }
+            onResetFeatures={() => setSelectedFeatures([0])}
+          />
         ) : null}
 
         {mode === "compare" ? (
@@ -795,9 +754,17 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
               />
 
               <section className="card" aria-labelledby="gt-intervals-heading">
-                <h2 id="gt-intervals-heading" className="card-title">
-                  Ground-Truth Intervals (Reference Labels)
-                </h2>
+                <div className="card-header">
+                  <div>
+                    <h2 id="gt-intervals-heading" className="card-title">
+                      Ground-Truth Intervals (Reference Labels)
+                    </h2>
+                    <p className="card-subtitle">
+                      Reference benchmark labels compared against model
+                      detections (kept separate from model predictions).
+                    </p>
+                  </div>
+                </div>
                 {groundTruthState.status === "error" ? (
                   <div className="alert alert--error">
                     <div className="alert-title">Ground truth request failed</div>
@@ -816,52 +783,91 @@ export function TelemetryPage({ health }: TelemetryPageProps) {
                     No labeled anomaly intervals for this channel.
                   </p>
                 ) : groundTruthState.status === "ready" ? (
-                  <div className="table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Range</th>
-                          <th>Steps</th>
-                          <th>Anomaly Class</th>
-                          <th>Detection Coverage</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {groundTruthState.data.intervals.map((gt, idx) => {
-                          const hasDetectionOverlap =
-                            scoreState.data.intervals.some(
-                              (iv) =>
-                                iv.start_idx <= gt.end_idx &&
-                                iv.end_idx >= gt.start_idx
-                            );
-                          return (
-                            <tr key={`${gt.start_idx}-${gt.end_idx}-${idx}`}>
-                              <td className="mono">
-                                [{gt.start_idx}, {gt.end_idx}]
-                              </td>
-                              <td className="mono">
-                                {gt.end_idx - gt.start_idx + 1}
-                              </td>
-                              <td className="mono">{gt.anomaly_class ?? "—"}</td>
-                              <td>
-                                <span
-                                  className={`badge mono ${
-                                    hasDetectionOverlap
-                                      ? "badge--gt"
-                                      : "badge--warning"
-                                  }`}
-                                >
-                                  {hasDetectionOverlap
-                                    ? "Overlapped"
-                                    : "Missed"}
-                                </span>
-                              </td>
-                            </tr>
+                  <>
+                    <div className="gt-summary-counts mono">
+                      <span>
+                        Detected by model:{" "}
+                        <strong>{scoreState.data.intervals.length}</strong>
+                      </span>
+                      <span>
+                        Overlapping reference:{" "}
+                        <strong>
+                          {
+                            groundTruthState.data.intervals.filter((gt) =>
+                              scoreState.data.intervals.some(
+                                (iv) =>
+                                  iv.start_idx <= gt.end_idx &&
+                                  iv.end_idx >= gt.start_idx
+                              )
+                            ).length
+                          }
+                        </strong>
+                      </span>
+                      <span>
+                        Reference without detection:{" "}
+                        <strong>
+                          {
+                            groundTruthState.data.intervals.filter(
+                              (gt) =>
+                                !scoreState.data.intervals.some(
+                                  (iv) =>
+                                    iv.start_idx <= gt.end_idx &&
+                                    iv.end_idx >= gt.start_idx
+                                )
+                            ).length
+                          }
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="interval-cards-list" role="list">
+                      {groundTruthState.data.intervals.map((gt, idx) => {
+                        const hasDetectionOverlap =
+                          scoreState.data.intervals.some(
+                            (iv) =>
+                              iv.start_idx <= gt.end_idx &&
+                              iv.end_idx >= gt.start_idx
                           );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                        return (
+                          <article
+                            key={`${gt.start_idx}-${gt.end_idx}-${idx}`}
+                            role="listitem"
+                            className="interval-card"
+                          >
+                            <div className="interval-card-head">
+                              <div className="interval-card-title-group">
+                                <span className="interval-card-index mono">
+                                  Reference #{idx + 1}
+                                </span>
+                                <span className="interval-card-range mono">
+                                  [{gt.start_idx}, {gt.end_idx}]
+                                </span>
+                                <span className="interval-card-duration mono">
+                                  {gt.end_idx - gt.start_idx + 1} steps
+                                </span>
+                              </div>
+                              <span
+                                className={`badge mono ${
+                                  hasDetectionOverlap
+                                    ? "badge--gt"
+                                    : "badge--warning"
+                                }`}
+                              >
+                                {hasDetectionOverlap
+                                  ? "Overlapped"
+                                  : "Missed"}
+                              </span>
+                            </div>
+                            {gt.anomaly_class ? (
+                              <p className="muted-note mono">
+                                Class: {gt.anomaly_class}
+                              </p>
+                            ) : null}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </>
                 ) : (
                   <p className="muted-note">No ground truth loaded.</p>
                 )}
